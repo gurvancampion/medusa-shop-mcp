@@ -1,0 +1,7 @@
+# A project of its own: Medusa is not a dependency of this package.
+packages: []
+allowBuilds:
+  '@medusajs/telemetry': false
+  esbuild: false
+  msgpackr-extract: false
+  protobufjs: false
