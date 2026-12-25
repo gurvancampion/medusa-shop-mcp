@@ -16,14 +16,14 @@ const spec = {
       get: { operationId: 'readBook', parameters: [{ name: 'id', in: 'path', required: true, schema: text }], responses: {} },
       post: {
         operationId: 'changeBook', parameters: [{ name: 'id', in: 'path', required: true, schema: text }], responses: {},
-        requestBody: { content: { 'application/json': { schema: schema({ id: text, title: text, secret: text, author: { $ref: '#/components/schemas/Author' } }, ['secret']) } } },
+        requestBody: { content: { 'application/json': { schema: schema({ id: text, title: text, secret: text, cover: { ...schema({ colour: text }), type: ['object', 'null'] }, author: { $ref: '#/components/schemas/Author' } }, ['secret']) } } },
       },
     },
   },
 }
 const operations = {
   'GET /books': { name: 'list_books', description: 'x', roles: ['guest', 'owner'], only: ['q'], query: { fields: 'title' } },
-  changeBook: { name: 'change_book', description: 'x', roles: ['owner'], only: ['title', 'author'], ask: true },
+  changeBook: { name: 'change_book', description: 'x', roles: ['owner'], only: ['title', 'author', 'cover'], ask: true },
 }
 const sent = []
 const options = {
@@ -42,7 +42,7 @@ const refused = async args => (await client.callTool({ name: 'change_book', argu
 
 test('only the listed operations become tools, with only the listed fields', async () => {
   const { tools } = await client.listTools()
-  assert.deepEqual(tools.map(tool => [tool.name, Object.keys(tool.inputSchema.properties)]), [['list_books', ['q']], ['change_book', ['title', 'author', 'id__path']]])
+  assert.deepEqual(tools.map(tool => [tool.name, Object.keys(tool.inputSchema.properties)]), [['list_books', ['q']], ['change_book', ['title', 'author', 'cover', 'id__path']]])
   assert.deepEqual(tools[1].inputSchema.required, ['id__path'])
   assert.deepEqual(tools.map(tool => tool.annotations.readOnlyHint), [true, false])
 })
@@ -57,6 +57,7 @@ test('unknown fields are refused at every depth, and nothing is sent', async () 
   assert.ok(await refused({ id__path, secret: 'x' }))
   assert.ok(await refused({ id__path, author: { name: 'x', secret: 'x' } }))
   assert.ok(await refused({ id__path, author: { papers: [{ title: 'x', secret: 'x' }] } }))
+  assert.ok(await refused({ id__path, cover: { colour: 'x', secret: 'x' } }))
   assert.ok(await refused({ id__path: '../users', title: 'x' }))
   assert.equal(sent.length, 0)
   assert.equal(await refused({ id__path, title: 'x', author: { name: 'y', papers: [{ title: 'z' }] } }), false)

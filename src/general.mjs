@@ -180,7 +180,7 @@ function onlyFields({ properties, required = [], $defs = {}, ...schema }, only, 
       return node
     }
     const closed = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, close(value)]))
-    if (node.type === 'object' && node.properties) closed.additionalProperties = false
+    if ([node.type].flat().includes('object') && node.properties) closed.additionalProperties = false
     return closed
   }
   const result = close({ ...schema, type: 'object', properties: kept, required: required.filter(field => field in kept) })
