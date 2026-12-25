@@ -1,0 +1,10 @@
+{
+  "name": "test-shop",
+  "private": true,
+  "description": "An empty Medusa shop for the tests",
+  "dependencies": {
+    "@medusajs/cli": "2.25.2",
+    "@medusajs/framework": "2.25.2",
+    "@medusajs/medusa": "2.25.2"
+  }
+}

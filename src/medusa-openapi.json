@@ -1,0 +1,3078 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "version": "2.25.2",
+  "title": "Medusa Admin API",
+  "license": {
+   "name": "MIT",
+   "url": "https://github.com/medusajs/medusa/blob/develop/LICENSE"
+  }
+ },
+ "paths": {
+  "/admin/orders": {
+   "get": {
+    "operationId": "GetOrders",
+    "parameters": [
+     {
+      "name": "fields",
+      "in": "query",
+      "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "fields",
+       "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+       "externalDocs": {
+        "url": "#select-fields-and-relations"
+       }
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "description": "The number of items to skip when retrieving a list.",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "title": "offset",
+       "description": "The number of items to skip when retrieving a list.",
+       "externalDocs": {
+        "url": "#pagination"
+       }
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "Limit the number of items returned in the list.",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "title": "limit",
+       "description": "Limit the number of items returned in the list.",
+       "externalDocs": {
+        "url": "#pagination"
+       }
+      }
+     },
+     {
+      "name": "order",
+      "in": "query",
+      "description": "The field to sort the data by. By default, the sort order is ascending. To change the order to descending, prefix the field name with `-`.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "order",
+       "description": "The field to sort the data by. By default, the sort order is ascending. To change the order to descending, prefix the field name with `-`."
+      }
+     },
+     {
+      "name": "id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "id",
+         "description": "Filter by an order ID."
+        },
+        {
+         "type": "array",
+         "description": "Filter by order IDs.",
+         "items": {
+          "type": "string",
+          "title": "id",
+          "description": "An order's ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "status",
+         "description": "Filter by the order's status."
+        },
+        {
+         "type": "array",
+         "description": "Filter by order statuses.",
+         "items": {
+          "type": "string",
+          "title": "status",
+          "description": "An order's status."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "$and",
+      "in": "query",
+      "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+       "items": {
+        "type": "object"
+       },
+       "title": "$and"
+      }
+     },
+     {
+      "name": "$or",
+      "in": "query",
+      "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+       "items": {
+        "type": "object"
+       },
+       "title": "$or"
+      }
+     },
+     {
+      "name": "sales_channel_id",
+      "in": "query",
+      "description": "Filter by sales channel IDs to retrieve the orders associated with them.",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "description": "Filter by sales channel IDs to retrieve the orders associated with them.",
+       "items": {
+        "type": "string",
+        "title": "sales_channel_id",
+        "description": "A sales channel's ID."
+       }
+      }
+     },
+     {
+      "name": "region_id",
+      "in": "query",
+      "description": "Filter by region IDs to retrieve their associated orders.",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "region_id",
+         "description": "The order's region id."
+        },
+        {
+         "type": "array",
+         "description": "The order's region id.",
+         "items": {
+          "type": "string",
+          "title": "region_id",
+          "description": "The region id's details."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "description": "Search term to filter the order's searchable properties.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "q",
+       "description": "Search term to filter the order's searchable properties."
+      }
+     },
+     {
+      "name": "created_at",
+      "in": "query",
+      "description": "Filter by the order's creation date.",
+      "required": false,
+      "schema": {
+       "type": "object",
+       "description": "Filter by the order's creation date.",
+       "properties": {
+        "$and": {
+         "type": "array",
+         "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$and"
+        },
+        "$or": {
+         "type": "array",
+         "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$or"
+        },
+        "$eq": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$eq",
+           "description": "Filter by an exact match."
+          },
+          {
+           "type": "array",
+           "description": "Filter by multiple exact matches.",
+           "items": {
+            "type": "string",
+            "title": "$eq",
+            "description": "An exact match."
+           }
+          }
+         ]
+        },
+        "$ne": {
+         "type": "string",
+         "title": "$ne",
+         "description": "Filter by values not equal to this parameter."
+        },
+        "$in": {
+         "type": "array",
+         "description": "Filter by values in this array.",
+         "items": {
+          "type": "string",
+          "title": "$in",
+          "description": "The value to match."
+         }
+        },
+        "$nin": {
+         "type": "array",
+         "description": "Filter by values not in this array.",
+         "items": {
+          "type": "string",
+          "title": "$nin",
+          "description": "The value not to match."
+         }
+        },
+        "$not": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$not",
+           "description": "Filter by values not matching this parameter."
+          },
+          {
+           "type": "object",
+           "description": "Filter by values not matching the conditions in this parameter.",
+           "properties": {
+            "$and": {
+             "type": "array",
+             "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+             "items": {
+              "type": "object"
+             },
+             "title": "$and"
+            },
+            "$or": {
+             "type": "array",
+             "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+             "items": {
+              "type": "object"
+             },
+             "title": "$or"
+            },
+            "$eq": {
+             "oneOf": [
+              {
+               "type": "string",
+               "title": "$eq",
+               "description": "Filter by an exact match."
+              },
+              {
+               "type": "array",
+               "description": "Filter by multiple exact matches.",
+               "items": {
+                "type": "string",
+                "title": "$eq",
+                "description": "The value to match."
+               }
+              }
+             ]
+            },
+            "$ne": {
+             "type": "string",
+             "title": "$ne",
+             "description": "Filter by values not matching this parameter."
+            },
+            "$in": {
+             "type": "array",
+             "description": "Filter by values in this array.",
+             "items": {
+              "type": "string",
+              "title": "$in",
+              "description": "The value to match."
+             }
+            },
+            "$nin": {
+             "type": "array",
+             "description": "Filter by values not in this array.",
+             "items": {
+              "type": "string",
+              "title": "$nin",
+              "description": "The value to not match"
+             }
+            },
+            "$not": {
+             "oneOf": [
+              {
+               "type": "string",
+               "title": "$not",
+               "description": "Filter by values not matching this parameter"
+              },
+              {
+               "type": "object",
+               "description": "Filter by values not matching the conditions in this parameter."
+              },
+              {
+               "type": "array",
+               "description": "Filter by values not matching the values of this parameter.",
+               "items": {
+                "type": "string",
+                "title": "$not",
+                "description": "The values to not match."
+               }
+              }
+             ]
+            },
+            "$gt": {
+             "type": "string",
+             "title": "$gt",
+             "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+            },
+            "$gte": {
+             "type": "string",
+             "title": "$gte",
+             "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+            },
+            "$lt": {
+             "type": "string",
+             "title": "$lt",
+             "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+            },
+            "$lte": {
+             "type": "string",
+             "title": "$lte",
+             "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+            },
+            "$like": {
+             "type": "string",
+             "title": "$like",
+             "description": "Apply a `like` filter. Useful for strings only."
+            },
+            "$re": {
+             "type": "string",
+             "title": "$re",
+             "description": "Apply a regex filter. Useful for strings only."
+            },
+            "$ilike": {
+             "type": "string",
+             "title": "$ilike",
+             "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+            },
+            "$fulltext": {
+             "type": "string",
+             "title": "$fulltext",
+             "description": "Filter to apply on full-text properties."
+            },
+            "$overlap": {
+             "type": "array",
+             "description": "Filter arrays that have overlapping values with this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$overlap",
+              "description": "The value to match."
+             }
+            },
+            "$contains": {
+             "type": "array",
+             "description": "Filter arrays that contain some of the values of this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$contains",
+              "description": "The values to match."
+             }
+            },
+            "$contained": {
+             "type": "array",
+             "description": "Filter arrays that contain all values of this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$contained",
+              "description": "The values to match."
+             }
+            },
+            "$exists": {
+             "type": "boolean",
+             "title": "$exists",
+             "description": "Filter by whether a value for this parameter exists (not `null`)."
+            }
+           }
+          },
+          {
+           "type": "array",
+           "description": "Filter by values not matching those in this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$not",
+            "description": "The values to not match."
+           }
+          }
+         ]
+        },
+        "$gt": {
+         "type": "string",
+         "title": "$gt",
+         "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+        },
+        "$gte": {
+         "type": "string",
+         "title": "$gte",
+         "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$lt": {
+         "type": "string",
+         "title": "$lt",
+         "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+        },
+        "$lte": {
+         "type": "string",
+         "title": "$lte",
+         "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$like": {
+         "type": "string",
+         "title": "$like",
+         "description": "Apply a `like` filter. Useful for strings only."
+        },
+        "$re": {
+         "type": "string",
+         "title": "$re",
+         "description": "Apply a regex filter. Useful for strings only."
+        },
+        "$ilike": {
+         "type": "string",
+         "title": "$ilike",
+         "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+        },
+        "$fulltext": {
+         "type": "string",
+         "title": "$fulltext",
+         "description": "Filter to apply on full-text properties."
+        },
+        "$overlap": {
+         "type": "array",
+         "description": "Filter arrays that have overlapping values with this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$overlap",
+          "description": "The values to match."
+         }
+        },
+        "$contains": {
+         "type": "array",
+         "description": "Filter arrays that contain some of the values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contains",
+          "description": "The values to match."
+         }
+        },
+        "$contained": {
+         "type": "array",
+         "description": "Filter arrays that contain all values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contained",
+          "description": "The values to match."
+         }
+        },
+        "$exists": {
+         "type": "boolean",
+         "title": "$exists",
+         "description": "Filter by whether a value for this parameter exists (not `null`)."
+        }
+       },
+       "title": "created_at"
+      }
+     },
+     {
+      "name": "updated_at",
+      "in": "query",
+      "description": "Filter by the order's update date.",
+      "required": false,
+      "schema": {
+       "type": "object",
+       "description": "Filter by the order's update date.",
+       "properties": {
+        "$and": {
+         "type": "array",
+         "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$and"
+        },
+        "$or": {
+         "type": "array",
+         "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$or"
+        },
+        "$eq": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$eq",
+           "description": "Filter by an exact match."
+          },
+          {
+           "type": "array",
+           "description": "Filter by multiple exact matches.",
+           "items": {
+            "type": "string",
+            "title": "$eq",
+            "description": "An exact match."
+           }
+          }
+         ]
+        },
+        "$ne": {
+         "type": "string",
+         "title": "$ne",
+         "description": "Filter by values not equal to this parameter."
+        },
+        "$in": {
+         "type": "array",
+         "description": "Filter by values in this array.",
+         "items": {
+          "type": "string",
+          "title": "$in",
+          "description": "The value to match."
+         }
+        },
+        "$nin": {
+         "type": "array",
+         "description": "Filter by values not in this array.",
+         "items": {
+          "type": "string",
+          "title": "$nin",
+          "description": "The value not to match."
+         }
+        },
+        "$not": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$not",
+           "description": "Filter by values not matching this parameter."
+          },
+          {
+           "type": "object",
+           "description": "Filter by values not matching the conditions in this parameter.",
+           "properties": {
+            "$and": {
+             "type": "array",
+             "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+             "items": {
+              "type": "object"
+             },
+             "title": "$and"
+            },
+            "$or": {
+             "type": "array",
+             "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+             "items": {
+              "type": "object"
+             },
+             "title": "$or"
+            },
+            "$eq": {
+             "oneOf": [
+              {
+               "type": "string",
+               "title": "$eq",
+               "description": "Filter by an exact match."
+              },
+              {
+               "type": "array",
+               "description": "Filter by multiple exact matches.",
+               "items": {
+                "type": "string",
+                "title": "$eq",
+                "description": "The value to match."
+               }
+              }
+             ]
+            },
+            "$ne": {
+             "type": "string",
+             "title": "$ne",
+             "description": "Filter by values not matching this parameter."
+            },
+            "$in": {
+             "type": "array",
+             "description": "Filter by values in this array.",
+             "items": {
+              "type": "string",
+              "title": "$in",
+              "description": "The value to match."
+             }
+            },
+            "$nin": {
+             "type": "array",
+             "description": "Filter by values not in this array.",
+             "items": {
+              "type": "string",
+              "title": "$nin",
+              "description": "The value to not match"
+             }
+            },
+            "$not": {
+             "oneOf": [
+              {
+               "type": "string",
+               "title": "$not",
+               "description": "Filter by values not matching this parameter"
+              },
+              {
+               "type": "object",
+               "description": "Filter by values not matching the conditions in this parameter."
+              },
+              {
+               "type": "array",
+               "description": "Filter by values not matching the values of this parameter.",
+               "items": {
+                "type": "string",
+                "title": "$not",
+                "description": "The values to not match."
+               }
+              }
+             ]
+            },
+            "$gt": {
+             "type": "string",
+             "title": "$gt",
+             "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+            },
+            "$gte": {
+             "type": "string",
+             "title": "$gte",
+             "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+            },
+            "$lt": {
+             "type": "string",
+             "title": "$lt",
+             "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+            },
+            "$lte": {
+             "type": "string",
+             "title": "$lte",
+             "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+            },
+            "$like": {
+             "type": "string",
+             "title": "$like",
+             "description": "Apply a `like` filter. Useful for strings only."
+            },
+            "$re": {
+             "type": "string",
+             "title": "$re",
+             "description": "Apply a regex filter. Useful for strings only."
+            },
+            "$ilike": {
+             "type": "string",
+             "title": "$ilike",
+             "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+            },
+            "$fulltext": {
+             "type": "string",
+             "title": "$fulltext",
+             "description": "Filter to apply on full-text properties."
+            },
+            "$overlap": {
+             "type": "array",
+             "description": "Filter arrays that have overlapping values with this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$overlap",
+              "description": "The value to match."
+             }
+            },
+            "$contains": {
+             "type": "array",
+             "description": "Filter arrays that contain some of the values of this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$contains",
+              "description": "The values to match."
+             }
+            },
+            "$contained": {
+             "type": "array",
+             "description": "Filter arrays that contain all values of this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$contained",
+              "description": "The values to match."
+             }
+            },
+            "$exists": {
+             "type": "boolean",
+             "title": "$exists",
+             "description": "Filter by whether a value for this parameter exists (not `null`)."
+            }
+           }
+          },
+          {
+           "type": "array",
+           "description": "Filter by values not matching those in this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$not",
+            "description": "The values to not match."
+           }
+          }
+         ]
+        },
+        "$gt": {
+         "type": "string",
+         "title": "$gt",
+         "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+        },
+        "$gte": {
+         "type": "string",
+         "title": "$gte",
+         "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$lt": {
+         "type": "string",
+         "title": "$lt",
+         "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+        },
+        "$lte": {
+         "type": "string",
+         "title": "$lte",
+         "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$like": {
+         "type": "string",
+         "title": "$like",
+         "description": "Apply a `like` filter. Useful for strings only."
+        },
+        "$re": {
+         "type": "string",
+         "title": "$re",
+         "description": "Apply a regex filter. Useful for strings only."
+        },
+        "$ilike": {
+         "type": "string",
+         "title": "$ilike",
+         "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+        },
+        "$fulltext": {
+         "type": "string",
+         "title": "$fulltext",
+         "description": "Filter to apply on full-text properties."
+        },
+        "$overlap": {
+         "type": "array",
+         "description": "Filter arrays that have overlapping values with this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$overlap",
+          "description": "The values to match."
+         }
+        },
+        "$contains": {
+         "type": "array",
+         "description": "Filter arrays that contain some of the values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contains",
+          "description": "The values to match."
+         }
+        },
+        "$contained": {
+         "type": "array",
+         "description": "Filter arrays that contain all values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contained",
+          "description": "The values to match."
+         }
+        },
+        "$exists": {
+         "type": "boolean",
+         "title": "$exists",
+         "description": "Filter by whether a value for this parameter exists (not `null`)."
+        }
+       },
+       "title": "updated_at"
+      }
+     },
+     {
+      "name": "customer_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "customer_id",
+         "description": "The order's customer id."
+        },
+        {
+         "type": "array",
+         "description": "The order's customer id.",
+         "items": {
+          "type": "string",
+          "title": "customer_id",
+          "description": "The customer id's details."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "with_deleted",
+      "in": "query",
+      "description": "Whether to include deleted records in the result.",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "title": "with_deleted",
+       "description": "Whether to include deleted records in the result."
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/orders/{id}": {
+   "get": {
+    "operationId": "GetOrdersId",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The order's ID.",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "fields",
+      "in": "query",
+      "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "fields",
+       "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+       "externalDocs": {
+        "url": "#select-fields-and-relations"
+       }
+      }
+     },
+     {
+      "name": "version",
+      "in": "query",
+      "description": "The order's version.",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "title": "version",
+       "description": "The order's version."
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/products": {
+   "get": {
+    "operationId": "GetProducts",
+    "parameters": [
+     {
+      "name": "fields",
+      "in": "query",
+      "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "fields",
+       "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+       "externalDocs": {
+        "url": "#select-fields-and-relations"
+       }
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "description": "The number of items to skip when retrieving a list.",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "title": "offset",
+       "description": "The number of items to skip when retrieving a list."
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "description": "Limit the number of items returned in the list.",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "title": "limit",
+       "description": "Limit the number of items returned in the list.",
+       "externalDocs": {
+        "url": "#pagination"
+       }
+      }
+     },
+     {
+      "name": "order",
+      "in": "query",
+      "description": "The field to sort the data by. By default, the sort order is ascending. To change the order to descending, prefix the field name with `-`.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "order",
+       "description": "The field to sort the data by. By default, the sort order is ascending. To change the order to descending, prefix the field name with `-`."
+      }
+     },
+     {
+      "name": "price_list_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "price_list_id",
+         "description": "Filter by a price list's ID to retrieve its associated products."
+        },
+        {
+         "type": "array",
+         "description": "The product's price list id.",
+         "items": {
+          "type": "string",
+          "title": "price_list_id",
+          "description": "Filter by a price list IDs to retrieve their associated products."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "description": "Search term to filter a product's searchable properties.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "q",
+       "description": "Search term to filter a product's searchable properties."
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "description": "Filter by product statuses.",
+       "items": {
+        "type": "string",
+        "enum": [
+         "draft",
+         "proposed",
+         "published",
+         "rejected"
+        ]
+       }
+      }
+     },
+     {
+      "name": "sales_channel_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "sales_channel_id",
+         "description": "Filter by a sales channel's ID to retrieve its associated products."
+        },
+        {
+         "type": "array",
+         "description": "Filter by sales channel IDs to retrieve their associated products.",
+         "items": {
+          "type": "string",
+          "title": "sales_channel_id",
+          "description": "A sales channel's ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "title",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "title",
+         "description": "Filter by a title."
+        },
+        {
+         "type": "array",
+         "description": "Filter by titles",
+         "items": {
+          "type": "string",
+          "title": "title",
+          "description": "A product title."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "handle",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "handle",
+         "description": "Filter by a handle."
+        },
+        {
+         "type": "array",
+         "description": "Filter by handles.",
+         "items": {
+          "type": "string",
+          "title": "handle",
+          "description": "A product handle."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "id",
+         "description": "Filter by a product ID."
+        },
+        {
+         "type": "array",
+         "description": "Filter by product IDs.",
+         "items": {
+          "type": "string",
+          "title": "id",
+          "description": "A product's ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "is_giftcard",
+      "in": "query",
+      "description": "Filter by whether a product is a gift card.",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "title": "is_giftcard",
+       "description": "Filter by whether a product is a gift card."
+      }
+     },
+     {
+      "name": "type_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "type_id",
+         "description": "Filter by a product type's ID to retrieve its associated products."
+        },
+        {
+         "type": "array",
+         "description": "Filter by product type IDs to retrieve their associated products.",
+         "items": {
+          "type": "string",
+          "title": "type_id",
+          "description": "A product type's ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "category_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "category_id",
+         "description": "Filter by a product category's ID to retrieve its associated products."
+        },
+        {
+         "type": "array",
+         "description": "Filter by product category IDs to retrieve their associated products.",
+         "items": {
+          "type": "string",
+          "title": "category_id",
+          "description": "A product category's ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "created_at",
+      "in": "query",
+      "description": "Filter by a product's creation date.",
+      "required": false,
+      "schema": {
+       "type": "object",
+       "description": "Filter by a product's creation date.",
+       "properties": {
+        "$and": {
+         "type": "array",
+         "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$and"
+        },
+        "$or": {
+         "type": "array",
+         "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$or"
+        },
+        "$eq": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$eq",
+           "description": "Filter by an exact match."
+          },
+          {
+           "type": "array",
+           "description": "Filter by an exact match.",
+           "items": {
+            "type": "string",
+            "title": "$eq",
+            "description": "Filter by an exact match."
+           }
+          }
+         ]
+        },
+        "$ne": {
+         "type": "string",
+         "title": "$ne",
+         "description": "Filter by values not equal to this parameter."
+        },
+        "$in": {
+         "type": "array",
+         "description": "Filter by values in this array.",
+         "items": {
+          "type": "string",
+          "title": "$in",
+          "description": "Filter by values in this array."
+         }
+        },
+        "$nin": {
+         "type": "array",
+         "description": "Filter by values not in this array.",
+         "items": {
+          "type": "string",
+          "title": "$nin",
+          "description": "Filter by values not in this array."
+         }
+        },
+        "$not": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$not",
+           "description": "Filter by values not matching the conditions in this parameter."
+          },
+          {
+           "type": "object",
+           "description": "Filter by values not matching the conditions in this parameter."
+          },
+          {
+           "type": "array",
+           "description": "Filter by values not matching the conditions in this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$not",
+            "description": "Filter by values not matching the conditions in this parameter."
+           }
+          }
+         ]
+        },
+        "$gt": {
+         "type": "string",
+         "title": "$gt",
+         "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+        },
+        "$gte": {
+         "type": "string",
+         "title": "$gte",
+         "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$lt": {
+         "type": "string",
+         "title": "$lt",
+         "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+        },
+        "$lte": {
+         "type": "string",
+         "title": "$lte",
+         "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$like": {
+         "type": "string",
+         "title": "$like",
+         "description": "Apply a `like` filter. Useful for strings only."
+        },
+        "$re": {
+         "type": "string",
+         "title": "$re",
+         "description": "Apply a regex filter. Useful for strings only."
+        },
+        "$ilike": {
+         "type": "string",
+         "title": "$ilike",
+         "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+        },
+        "$fulltext": {
+         "type": "string",
+         "title": "$fulltext",
+         "description": "Filter to apply on full-text properties."
+        },
+        "$overlap": {
+         "type": "array",
+         "description": "Filter arrays that have overlapping values with this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$overlap",
+          "description": "Filter arrays that have overlapping values with this parameter."
+         }
+        },
+        "$contains": {
+         "type": "array",
+         "description": "Filter arrays that contain some of the values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contains",
+          "description": "Filter arrays that contain some of the values of this parameter."
+         }
+        },
+        "$contained": {
+         "type": "array",
+         "description": "Filter arrays that contain all values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contained",
+          "description": "Filter arrays that contain all values of this parameter."
+         }
+        },
+        "$exists": {
+         "type": "boolean",
+         "title": "$exists",
+         "description": "Filter by whether a value for this parameter exists (not `null`)."
+        }
+       },
+       "title": "created_at"
+      }
+     },
+     {
+      "name": "updated_at",
+      "in": "query",
+      "description": "Filter by a product's update date.",
+      "required": false,
+      "schema": {
+       "type": "object",
+       "description": "Filter by a product's update date.",
+       "properties": {
+        "$and": {
+         "type": "array",
+         "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$and"
+        },
+        "$or": {
+         "type": "array",
+         "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$or"
+        },
+        "$eq": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$eq",
+           "description": "Filter by an exact match."
+          },
+          {
+           "type": "array",
+           "description": "Filter by an exact match.",
+           "items": {
+            "type": "string",
+            "title": "$eq",
+            "description": "Filter by an exact match."
+           }
+          }
+         ]
+        },
+        "$ne": {
+         "type": "string",
+         "title": "$ne",
+         "description": "Filter by values not equal to this parameter."
+        },
+        "$in": {
+         "type": "array",
+         "description": "Filter by values in this array.",
+         "items": {
+          "type": "string",
+          "title": "$in",
+          "description": "Filter by values in this array."
+         }
+        },
+        "$nin": {
+         "type": "array",
+         "description": "Filter by values not in this array.",
+         "items": {
+          "type": "string",
+          "title": "$nin",
+          "description": "Filter by values not in this array."
+         }
+        },
+        "$not": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$not",
+           "description": "Filter by values not matching the conditions in this parameter."
+          },
+          {
+           "type": "object",
+           "description": "Filter by values not matching the conditions in this parameter."
+          },
+          {
+           "type": "array",
+           "description": "Filter by values not matching the conditions in this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$not",
+            "description": "Filter by values not matching the conditions in this parameter."
+           }
+          }
+         ]
+        },
+        "$gt": {
+         "type": "string",
+         "title": "$gt",
+         "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+        },
+        "$gte": {
+         "type": "string",
+         "title": "$gte",
+         "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$lt": {
+         "type": "string",
+         "title": "$lt",
+         "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+        },
+        "$lte": {
+         "type": "string",
+         "title": "$lte",
+         "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$like": {
+         "type": "string",
+         "title": "$like",
+         "description": "Apply a `like` filter. Useful for strings only."
+        },
+        "$re": {
+         "type": "string",
+         "title": "$re",
+         "description": "Apply a regex filter. Useful for strings only."
+        },
+        "$ilike": {
+         "type": "string",
+         "title": "$ilike",
+         "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+        },
+        "$fulltext": {
+         "type": "string",
+         "title": "$fulltext",
+         "description": "Filter to apply on full-text properties."
+        },
+        "$overlap": {
+         "type": "array",
+         "description": "Filter arrays that have overlapping values with this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$overlap",
+          "description": "Filter arrays that have overlapping values with this parameter."
+         }
+        },
+        "$contains": {
+         "type": "array",
+         "description": "Filter arrays that contain some of the values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contains",
+          "description": "Filter arrays that contain some of the values of this parameter."
+         }
+        },
+        "$contained": {
+         "type": "array",
+         "description": "Filter arrays that contain all values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contained",
+          "description": "Filter arrays that contain all values of this parameter."
+         }
+        },
+        "$exists": {
+         "type": "boolean",
+         "title": "$exists",
+         "description": "Filter by whether a value for this parameter exists (not `null`)."
+        }
+       },
+       "title": "updated_at"
+      }
+     },
+     {
+      "name": "deleted_at",
+      "in": "query",
+      "description": "Filter by a product's deletion date.",
+      "required": false,
+      "schema": {
+       "type": "object",
+       "description": "Filter by a product's deletion date.",
+       "properties": {
+        "$and": {
+         "type": "array",
+         "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$and"
+        },
+        "$or": {
+         "type": "array",
+         "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$or"
+        },
+        "$eq": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$eq",
+           "description": "Filter by an exact match."
+          },
+          {
+           "type": "array",
+           "description": "Filter by an exact match.",
+           "items": {
+            "type": "string",
+            "title": "$eq",
+            "description": "Filter by an exact match."
+           }
+          }
+         ]
+        },
+        "$ne": {
+         "type": "string",
+         "title": "$ne",
+         "description": "Filter by values not equal to this parameter."
+        },
+        "$in": {
+         "type": "array",
+         "description": "Filter by values in this array.",
+         "items": {
+          "type": "string",
+          "title": "$in",
+          "description": "Filter by values in this array."
+         }
+        },
+        "$nin": {
+         "type": "array",
+         "description": "Filter by values not in this array.",
+         "items": {
+          "type": "string",
+          "title": "$nin",
+          "description": "Filter by values not in this array."
+         }
+        },
+        "$not": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "$not",
+           "description": "Filter by values not matching the conditions in this parameter."
+          },
+          {
+           "type": "object",
+           "description": "Filter by values not matching the conditions in this parameter."
+          },
+          {
+           "type": "array",
+           "description": "Filter by values not matching the conditions in this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$not",
+            "description": "Filter by values not matching the conditions in this parameter."
+           }
+          }
+         ]
+        },
+        "$gt": {
+         "type": "string",
+         "title": "$gt",
+         "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+        },
+        "$gte": {
+         "type": "string",
+         "title": "$gte",
+         "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$lt": {
+         "type": "string",
+         "title": "$lt",
+         "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+        },
+        "$lte": {
+         "type": "string",
+         "title": "$lte",
+         "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+        },
+        "$like": {
+         "type": "string",
+         "title": "$like",
+         "description": "Apply a `like` filter. Useful for strings only."
+        },
+        "$re": {
+         "type": "string",
+         "title": "$re",
+         "description": "Apply a regex filter. Useful for strings only."
+        },
+        "$ilike": {
+         "type": "string",
+         "title": "$ilike",
+         "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+        },
+        "$fulltext": {
+         "type": "string",
+         "title": "$fulltext",
+         "description": "Filter to apply on full-text properties."
+        },
+        "$overlap": {
+         "type": "array",
+         "description": "Filter arrays that have overlapping values with this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$overlap",
+          "description": "Filter arrays that have overlapping values with this parameter."
+         }
+        },
+        "$contains": {
+         "type": "array",
+         "description": "Filter arrays that contain some of the values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contains",
+          "description": "Filter arrays that contain some of the values of this parameter."
+         }
+        },
+        "$contained": {
+         "type": "array",
+         "description": "Filter arrays that contain all values of this parameter.",
+         "items": {
+          "type": "string",
+          "title": "$contained",
+          "description": "Filter arrays that contain all values of this parameter."
+         }
+        },
+        "$exists": {
+         "type": "boolean",
+         "title": "$exists",
+         "description": "Filter by whether a value for this parameter exists (not `null`)."
+        }
+       },
+       "title": "deleted_at"
+      }
+     },
+     {
+      "name": "$and",
+      "in": "query",
+      "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+       "items": {
+        "type": "object"
+       },
+       "title": "$and"
+      }
+     },
+     {
+      "name": "$or",
+      "in": "query",
+      "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+       "items": {
+        "type": "object"
+       },
+       "title": "$or"
+      }
+     },
+     {
+      "name": "collection_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "collection_id",
+         "description": "Filter by a product collection ID."
+        },
+        {
+         "type": "array",
+         "description": "Filter by product collection IDs.",
+         "items": {
+          "type": "string",
+          "title": "collection_id",
+          "description": "A product collection's ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "variants",
+      "in": "query",
+      "description": "Filter the retrieved products' variants.",
+      "required": false,
+      "schema": {
+       "type": "object",
+       "description": "Filter the retrieved products' variants.",
+       "x-schemaName": "AdminProductVariantParams",
+       "properties": {
+        "id": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "id",
+           "description": "Filter by a variant's ID."
+          },
+          {
+           "type": "array",
+           "description": "Filter by variant IDs.",
+           "items": {
+            "type": "string",
+            "title": "id",
+            "description": "A variant's ID."
+           }
+          }
+         ]
+        },
+        "manage_inventory": {
+         "type": "boolean",
+         "title": "manage_inventory",
+         "description": "Filter by whether the Medusa application manages the variant's inventory."
+        },
+        "allow_backorder": {
+         "type": "boolean",
+         "title": "allow_backorder",
+         "description": "Filter by whether the variant can be ordered even if it's out of stock."
+        },
+        "created_at": {
+         "type": "object",
+         "description": "Filter by the variant's creation date.",
+         "properties": {
+          "$and": {
+           "type": "array",
+           "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+           "items": {
+            "type": "object"
+           },
+           "title": "$and"
+          },
+          "$or": {
+           "type": "array",
+           "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+           "items": {
+            "type": "object"
+           },
+           "title": "$or"
+          },
+          "$eq": {
+           "oneOf": [
+            {
+             "type": "string",
+             "title": "$eq",
+             "description": "Filter by an exact match."
+            },
+            {
+             "type": "array",
+             "description": "Filter by an exact match.",
+             "items": {
+              "type": "string",
+              "title": "$eq",
+              "description": "Filter by an exact match."
+             }
+            }
+           ]
+          },
+          "$ne": {
+           "type": "string",
+           "title": "$ne",
+           "description": "Filter by values not equal to this parameter."
+          },
+          "$in": {
+           "type": "array",
+           "description": "Filter by values in this array.",
+           "items": {
+            "type": "string",
+            "title": "$in",
+            "description": "Filter by values in this array."
+           }
+          },
+          "$nin": {
+           "type": "array",
+           "description": "Filter by values not in this array.",
+           "items": {
+            "type": "string",
+            "title": "$nin",
+            "description": "Filter by values not in this array."
+           }
+          },
+          "$not": {
+           "oneOf": [
+            {
+             "type": "string",
+             "title": "$not",
+             "description": "Filter by values not matching the conditions in this parameter."
+            },
+            {
+             "type": "object",
+             "description": "Filter by values not matching the conditions in this parameter."
+            },
+            {
+             "type": "array",
+             "description": "Filter by values not matching the conditions in this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$not",
+              "description": "Filter by values not matching the conditions in this parameter."
+             }
+            }
+           ]
+          },
+          "$gt": {
+           "type": "string",
+           "title": "$gt",
+           "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+          },
+          "$gte": {
+           "type": "string",
+           "title": "$gte",
+           "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+          },
+          "$lt": {
+           "type": "string",
+           "title": "$lt",
+           "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+          },
+          "$lte": {
+           "type": "string",
+           "title": "$lte",
+           "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+          },
+          "$like": {
+           "type": "string",
+           "title": "$like",
+           "description": "Apply a `like` filter. Useful for strings only."
+          },
+          "$re": {
+           "type": "string",
+           "title": "$re",
+           "description": "Apply a regex filter. Useful for strings only."
+          },
+          "$ilike": {
+           "type": "string",
+           "title": "$ilike",
+           "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+          },
+          "$fulltext": {
+           "type": "string",
+           "title": "$fulltext",
+           "description": "Filter to apply on full-text properties."
+          },
+          "$overlap": {
+           "type": "array",
+           "description": "Filter arrays that have overlapping values with this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$overlap",
+            "description": "Filter arrays that have overlapping values with this parameter."
+           }
+          },
+          "$contains": {
+           "type": "array",
+           "description": "Filter arrays that contain some of the values of this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$contains",
+            "description": "Filter arrays that contain some of the values of this parameter."
+           }
+          },
+          "$contained": {
+           "type": "array",
+           "description": "Filter arrays that contain all values of this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$contained",
+            "description": "Filter arrays that contain all values of this parameter."
+           }
+          },
+          "$exists": {
+           "type": "boolean",
+           "title": "$exists",
+           "description": "Filter by whether a value for this parameter exists (not `null`)."
+          }
+         }
+        },
+        "updated_at": {
+         "type": "object",
+         "description": "Filter by the variant's update date.",
+         "properties": {
+          "$and": {
+           "type": "array",
+           "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+           "items": {
+            "type": "object"
+           },
+           "title": "$and"
+          },
+          "$or": {
+           "type": "array",
+           "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+           "items": {
+            "type": "object"
+           },
+           "title": "$or"
+          },
+          "$eq": {
+           "oneOf": [
+            {
+             "type": "string",
+             "title": "$eq",
+             "description": "Filter by an exact match."
+            },
+            {
+             "type": "array",
+             "description": "Filter by an exact match.",
+             "items": {
+              "type": "string",
+              "title": "$eq",
+              "description": "Filter by an exact match."
+             }
+            }
+           ]
+          },
+          "$ne": {
+           "type": "string",
+           "title": "$ne",
+           "description": "Filter by values not equal to this parameter."
+          },
+          "$in": {
+           "type": "array",
+           "description": "Filter by values in this array.",
+           "items": {
+            "type": "string",
+            "title": "$in",
+            "description": "Filter by values in this array."
+           }
+          },
+          "$nin": {
+           "type": "array",
+           "description": "Filter by values not in this array.",
+           "items": {
+            "type": "string",
+            "title": "$nin",
+            "description": "Filter by values not in this array."
+           }
+          },
+          "$not": {
+           "oneOf": [
+            {
+             "type": "string",
+             "title": "$not",
+             "description": "Filter by values not matching the conditions in this parameter."
+            },
+            {
+             "type": "object",
+             "description": "Filter by values not matching the conditions in this parameter."
+            },
+            {
+             "type": "array",
+             "description": "Filter by values not matching the conditions in this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$not",
+              "description": "Filter by values not matching the conditions in this parameter."
+             }
+            }
+           ]
+          },
+          "$gt": {
+           "type": "string",
+           "title": "$gt",
+           "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+          },
+          "$gte": {
+           "type": "string",
+           "title": "$gte",
+           "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+          },
+          "$lt": {
+           "type": "string",
+           "title": "$lt",
+           "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+          },
+          "$lte": {
+           "type": "string",
+           "title": "$lte",
+           "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+          },
+          "$like": {
+           "type": "string",
+           "title": "$like",
+           "description": "Apply a `like` filter. Useful for strings only."
+          },
+          "$re": {
+           "type": "string",
+           "title": "$re",
+           "description": "Apply a regex filter. Useful for strings only."
+          },
+          "$ilike": {
+           "type": "string",
+           "title": "$ilike",
+           "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+          },
+          "$fulltext": {
+           "type": "string",
+           "title": "$fulltext",
+           "description": "Filter to apply on full-text properties."
+          },
+          "$overlap": {
+           "type": "array",
+           "description": "Filter arrays that have overlapping values with this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$overlap",
+            "description": "Filter arrays that have overlapping values with this parameter."
+           }
+          },
+          "$contains": {
+           "type": "array",
+           "description": "Filter arrays that contain some of the values of this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$contains",
+            "description": "Filter arrays that contain some of the values of this parameter."
+           }
+          },
+          "$contained": {
+           "type": "array",
+           "description": "Filter arrays that contain all values of this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$contained",
+            "description": "Filter arrays that contain all values of this parameter."
+           }
+          },
+          "$exists": {
+           "type": "boolean",
+           "title": "$exists",
+           "description": "Filter by whether a value for this parameter exists (not `null`)."
+          }
+         }
+        },
+        "deleted_at": {
+         "type": "object",
+         "description": "The variant's deleted at.",
+         "properties": {
+          "$and": {
+           "type": "array",
+           "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+           "items": {
+            "type": "object"
+           },
+           "title": "$and"
+          },
+          "$or": {
+           "type": "array",
+           "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+           "items": {
+            "type": "object"
+           },
+           "title": "$or"
+          },
+          "$eq": {
+           "oneOf": [
+            {
+             "type": "string",
+             "title": "$eq",
+             "description": "Filter by an exact match."
+            },
+            {
+             "type": "array",
+             "description": "Filter by an exact match.",
+             "items": {
+              "type": "string",
+              "title": "$eq",
+              "description": "Filter by an exact match."
+             }
+            }
+           ]
+          },
+          "$ne": {
+           "type": "string",
+           "title": "$ne",
+           "description": "Filter by values not equal to this parameter."
+          },
+          "$in": {
+           "type": "array",
+           "description": "Filter by values in this array.",
+           "items": {
+            "type": "string",
+            "title": "$in",
+            "description": "Filter by values in this array."
+           }
+          },
+          "$nin": {
+           "type": "array",
+           "description": "Filter by values not in this array.",
+           "items": {
+            "type": "string",
+            "title": "$nin",
+            "description": "Filter by values not in this array."
+           }
+          },
+          "$not": {
+           "oneOf": [
+            {
+             "type": "string",
+             "title": "$not",
+             "description": "Filter by values not matching the conditions in this parameter."
+            },
+            {
+             "type": "object",
+             "description": "Filter by values not matching the conditions in this parameter."
+            },
+            {
+             "type": "array",
+             "description": "Filter by values not matching the conditions in this parameter.",
+             "items": {
+              "type": "string",
+              "title": "$not",
+              "description": "Filter by values not matching the conditions in this parameter."
+             }
+            }
+           ]
+          },
+          "$gt": {
+           "type": "string",
+           "title": "$gt",
+           "description": "Filter by values greater than this parameter. Useful for numbers and dates only."
+          },
+          "$gte": {
+           "type": "string",
+           "title": "$gte",
+           "description": "Filter by values greater than or equal to this parameter. Useful for numbers and dates only."
+          },
+          "$lt": {
+           "type": "string",
+           "title": "$lt",
+           "description": "Filter by values less than this parameter. Useful for numbers and dates only."
+          },
+          "$lte": {
+           "type": "string",
+           "title": "$lte",
+           "description": "Filter by values less than or equal to this parameter. Useful for numbers and dates only."
+          },
+          "$like": {
+           "type": "string",
+           "title": "$like",
+           "description": "Apply a `like` filter. Useful for strings only."
+          },
+          "$re": {
+           "type": "string",
+           "title": "$re",
+           "description": "Apply a regex filter. Useful for strings only."
+          },
+          "$ilike": {
+           "type": "string",
+           "title": "$ilike",
+           "description": "Apply a case-insensitive `like` filter. Useful for strings only."
+          },
+          "$fulltext": {
+           "type": "string",
+           "title": "$fulltext",
+           "description": "Filter to apply on full-text properties."
+          },
+          "$overlap": {
+           "type": "array",
+           "description": "Filter arrays that have overlapping values with this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$overlap",
+            "description": "Filter arrays that have overlapping values with this parameter."
+           }
+          },
+          "$contains": {
+           "type": "array",
+           "description": "Filter arrays that contain some of the values of this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$contains",
+            "description": "Filter arrays that contain some of the values of this parameter."
+           }
+          },
+          "$contained": {
+           "type": "array",
+           "description": "Filter arrays that contain all values of this parameter.",
+           "items": {
+            "type": "string",
+            "title": "$contained",
+            "description": "Filter arrays that contain all values of this parameter."
+           }
+          },
+          "$exists": {
+           "type": "boolean",
+           "title": "$exists",
+           "description": "Filter by whether a value for this parameter exists (not `null`)."
+          }
+         }
+        },
+        "limit": {
+         "type": "number",
+         "title": "limit",
+         "description": "Limit the number of items returned in the list."
+        },
+        "offset": {
+         "type": "number",
+         "title": "offset",
+         "description": "The number of items to skip when retrieving a list."
+        },
+        "order": {
+         "type": "string",
+         "title": "order",
+         "description": "The field to sort the data by. By default, the sort order is ascending. To change the order to descending, prefix the field name with `-`."
+        },
+        "fields": {
+         "type": "string",
+         "title": "fields",
+         "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields."
+        },
+        "$and": {
+         "type": "array",
+         "description": "Join query parameters with an AND condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$and"
+        },
+        "$or": {
+         "type": "array",
+         "description": "Join query parameters with an OR condition. Each object's content is the same type as the expected query parameters.",
+         "items": {
+          "type": "object"
+         },
+         "title": "$or"
+        },
+        "ean": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "ean",
+           "description": "Filter by a variant's ean."
+          },
+          {
+           "type": "array",
+           "description": "Filter by variant eans.",
+           "items": {
+            "type": "string",
+            "title": "ean",
+            "description": "A variant's ean."
+           }
+          }
+         ]
+        },
+        "upc": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "upc",
+           "description": "Filter by a variant's upc."
+          },
+          {
+           "type": "array",
+           "description": "Filter by variant upcs.",
+           "items": {
+            "type": "string",
+            "title": "upc",
+            "description": "A variant's upc."
+           }
+          }
+         ]
+        },
+        "barcode": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "barcode",
+           "description": "Filter by a variant's barcode."
+          },
+          {
+           "type": "array",
+           "description": "Filter by variant barcodes.",
+           "items": {
+            "type": "string",
+            "title": "barcode",
+            "description": "A variant's barcode."
+           }
+          }
+         ]
+        },
+        "with_deleted": {
+         "type": "boolean",
+         "title": "with_deleted",
+         "description": "Whether to include deleted variants."
+        },
+        "sku": {
+         "oneOf": [
+          {
+           "type": "string",
+           "title": "sku",
+           "description": "Filter by an SKU."
+          },
+          {
+           "type": "array",
+           "description": "Filter by multiple SKUs.",
+           "items": {
+            "type": "string",
+            "title": "sku",
+            "description": "An SKU."
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     {
+      "name": "with_deleted",
+      "in": "query",
+      "description": "Whether to include deleted products.",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "title": "with_deleted",
+       "description": "Whether to include deleted products."
+      }
+     },
+     {
+      "name": "external_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "external_id",
+         "description": "Filter by the product's external ID."
+        },
+        {
+         "type": "array",
+         "description": "Filter by external IDs.",
+         "items": {
+          "type": "string",
+          "title": "external_id",
+          "description": "The external ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "tag_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "tag_id",
+         "description": "Filter by the product's tag ID."
+        },
+        {
+         "type": "array",
+         "description": "Filter by tag IDs.",
+         "items": {
+          "type": "string",
+          "title": "tag_id",
+          "description": "The tag ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "option_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "option_id",
+         "description": "Filter by an option ID to retrieve the products that have the option."
+        },
+        {
+         "type": "array",
+         "description": "Filter by option IDs to retrieve the products that have the options.",
+         "items": {
+          "type": "string",
+          "title": "option_id",
+          "description": "The option ID."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "option_value_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "oneOf": [
+        {
+         "type": "string",
+         "title": "option_value_id",
+         "description": "Filter by an option value ID to retrieve the products that have the option value."
+        },
+        {
+         "type": "array",
+         "description": "Filter by option value IDs to retrieve the products that have the option values.",
+         "items": {
+          "type": "string",
+          "title": "option_value_id",
+          "description": "The option value ID."
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/admin/products/{id}": {
+   "get": {
+    "operationId": "GetProductsId",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The product's ID.",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "fields",
+      "in": "query",
+      "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "fields",
+       "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+       "externalDocs": {
+        "url": "#select-fields-and-relations"
+       }
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "operationId": "PostProductsId",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The product's ID.",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "fields",
+      "in": "query",
+      "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "title": "fields",
+       "description": "Comma-separated fields that should be included in the returned data. if a field is prefixed with `+` it will be added to the default fields, using `-` will remove it from the default fields. without prefix it will replace the entire default fields.",
+       "externalDocs": {
+        "url": "#select-fields-and-relations"
+       }
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "allOf": [
+         {
+          "$ref": "#/components/schemas/AdminUpdateProduct"
+         },
+         {
+          "type": "object",
+          "description": "The properties to update in a product.",
+          "properties": {
+           "additional_data": {
+            "type": "object",
+            "description": "Pass additional custom data to the API route. This data is passed to the underlying workflow under the `additional_data` parameter."
+           }
+          }
+         }
+        ],
+        "description": "The properties to update in a product."
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AdminUpdateProduct": {
+    "type": "object",
+    "description": "The product's details.",
+    "x-schemaName": "AdminUpdateProduct",
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "title",
+      "description": "The product's title."
+     },
+     "subtitle": {
+      "type": "string",
+      "title": "subtitle",
+      "description": "The product's subtitle."
+     },
+     "description": {
+      "type": "string",
+      "title": "description",
+      "description": "The product's description."
+     },
+     "is_giftcard": {
+      "type": "boolean",
+      "title": "is_giftcard",
+      "description": "Whether the product is a gift card."
+     },
+     "discountable": {
+      "type": "boolean",
+      "title": "discountable",
+      "description": "Whether discounts can be applied on the product."
+     },
+     "images": {
+      "type": "array",
+      "description": "The product's images.",
+      "items": {
+       "type": "object",
+       "description": "The image's details.",
+       "required": [
+        "url"
+       ],
+       "properties": {
+        "url": {
+         "type": "string",
+         "title": "url",
+         "description": "The image's URL."
+        }
+       }
+      }
+     },
+     "thumbnail": {
+      "type": "string",
+      "title": "thumbnail",
+      "description": "The product's thumbnail URL."
+     },
+     "handle": {
+      "type": "string",
+      "title": "handle",
+      "description": "The product's unique handle."
+     },
+     "status": {
+      "type": "string",
+      "description": "The product's status.",
+      "enum": [
+       "draft",
+       "proposed",
+       "published",
+       "rejected"
+      ]
+     },
+     "type_id": {
+      "type": "string",
+      "title": "type_id",
+      "description": "The ID of the product's type."
+     },
+     "collection_id": {
+      "type": "string",
+      "title": "collection_id",
+      "description": "The ID of the product's collection."
+     },
+     "categories": {
+      "type": "array",
+      "description": "The product's categories.",
+      "items": {
+       "type": "object",
+       "description": "The product's category.",
+       "required": [
+        "id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "title": "id",
+         "description": "The category's ID."
+        }
+       }
+      }
+     },
+     "tags": {
+      "type": "array",
+      "description": "The product's tags.",
+      "items": {
+       "type": "object",
+       "description": "The product's tag.",
+       "required": [
+        "id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "title": "id",
+         "description": "The tag's ID."
+        }
+       }
+      }
+     },
+     "options": {
+      "type": "array",
+      "description": "The product's options.",
+      "items": {
+       "$ref": "#/components/schemas/AdminUpdateProductOption"
+      }
+     },
+     "variants": {
+      "type": "array",
+      "description": "The product's variants. This replaces the product's full variant list, so existing variants that aren't included are deleted. Pass a variant's `id` to update it, or omit the `id` to create a new variant.",
+      "items": {
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/AdminCreateProductVariant"
+        },
+        {
+         "$ref": "#/components/schemas/AdminUpdateProductVariant"
+        }
+       ]
+      }
+     },
+     "sales_channels": {
+      "type": "array",
+      "description": "The sales channels that the product is available in.",
+      "items": {
+       "type": "object",
+       "description": "The sales channel's details.",
+       "required": [
+        "id"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "title": "id",
+         "description": "The sales channel's ID."
+        }
+       }
+      }
+     },
+     "weight": {
+      "type": "number",
+      "title": "weight",
+      "description": "The product's weight."
+     },
+     "length": {
+      "type": "number",
+      "title": "length",
+      "description": "The product's length."
+     },
+     "height": {
+      "type": "number",
+      "title": "height",
+      "description": "The product's height."
+     },
+     "width": {
+      "type": "number",
+      "title": "width",
+      "description": "The product's width."
+     },
+     "hs_code": {
+      "type": "string",
+      "title": "hs_code",
+      "description": "The product's HS code."
+     },
+     "mid_code": {
+      "type": "string",
+      "title": "mid_code",
+      "description": "The product's MID code."
+     },
+     "origin_country": {
+      "type": "string",
+      "title": "origin_country",
+      "description": "The product's origin country."
+     },
+     "material": {
+      "type": "string",
+      "title": "material",
+      "description": "The product's material."
+     },
+     "metadata": {
+      "type": "object",
+      "description": "The product's metadata, can hold custom key-value pairs.",
+      "externalDocs": {
+       "url": "https://docs.medusajs.com/api/admin#manage-metadata",
+       "description": "Learn how to manage metadata"
+      }
+     },
+     "external_id": {
+      "type": "string",
+      "title": "external_id",
+      "description": "The ID of the product in an external or third-party system."
+     }
+    }
+   },
+   "AdminUpdateProductOption": {
+    "type": "object",
+    "description": "The details to update in a product option.",
+    "x-schemaName": "AdminUpdateProductOption",
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "title",
+      "description": "The option's title."
+     },
+     "values": {
+      "type": "array",
+      "description": "The option's values.",
+      "items": {
+       "type": "string",
+       "title": "values",
+       "description": "An option value."
+      }
+     },
+     "id": {
+      "type": "string",
+      "title": "id",
+      "description": "The option's ID."
+     },
+     "ranks": {
+      "type": "object",
+      "description": "The product option's ranks."
+     },
+     "is_exclusive": {
+      "type": "boolean",
+      "title": "is_exclusive",
+      "description": "Whether the product option is exclusive to the product. If disabled, the product option can be used by other products."
+     },
+     "metadata": {
+      "type": "object",
+      "description": "Key-value pairs that hold additional information about the product option."
+     }
+    }
+   },
+   "AdminCreateProductVariant": {
+    "type": "object",
+    "description": "The product variant's details.",
+    "x-schemaName": "AdminCreateProductVariant",
+    "required": [
+     "title",
+     "prices"
+    ],
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "title",
+      "description": "The variant's title."
+     },
+     "sku": {
+      "type": "string",
+      "title": "sku",
+      "description": "The variant's SKU."
+     },
+     "ean": {
+      "type": "string",
+      "title": "ean",
+      "description": "The variant's EAN."
+     },
+     "upc": {
+      "type": "string",
+      "title": "upc",
+      "description": "The variant's UPC."
+     },
+     "barcode": {
+      "type": "string",
+      "title": "barcode",
+      "description": "The variant's barcode."
+     },
+     "hs_code": {
+      "type": "string",
+      "title": "hs_code",
+      "description": "The variant's HS code."
+     },
+     "mid_code": {
+      "type": "string",
+      "title": "mid_code",
+      "description": "The variant's MID code."
+     },
+     "allow_backorder": {
+      "type": "boolean",
+      "title": "allow_backorder",
+      "description": "Whether it's allowed to order this variant when it's out of stock."
+     },
+     "manage_inventory": {
+      "type": "boolean",
+      "title": "manage_inventory",
+      "description": "Whether Medusa manages the variant's inventory quantity. If disabled, the product variant is always considered in stock."
+     },
+     "variant_rank": {
+      "type": "number",
+      "title": "variant_rank",
+      "description": "The sorting order of the variant among other variants in the product."
+     },
+     "weight": {
+      "type": "number",
+      "title": "weight",
+      "description": "The variant's weight."
+     },
+     "length": {
+      "type": "number",
+      "title": "length",
+      "description": "The variant's length."
+     },
+     "height": {
+      "type": "number",
+      "title": "height",
+      "description": "The variant's height."
+     },
+     "width": {
+      "type": "number",
+      "title": "width",
+      "description": "The variant's width."
+     },
+     "origin_country": {
+      "type": "string",
+      "title": "origin_country",
+      "description": "The variant's origin country."
+     },
+     "material": {
+      "type": "string",
+      "title": "material",
+      "description": "The variant's material."
+     },
+     "metadata": {
+      "type": "object",
+      "description": "The variant's metadata, used to store custom key-value pairs.",
+      "externalDocs": {
+       "url": "https://docs.medusajs.com/api/admin#manage-metadata",
+       "description": "Learn how to manage metadata"
+      }
+     },
+     "prices": {
+      "type": "array",
+      "description": "The variant's prices.",
+      "items": {
+       "$ref": "#/components/schemas/AdminCreateProductVariantPrice"
+      }
+     },
+     "options": {
+      "type": "object",
+      "description": "The variant's options, where the key is an option's name, and the value is the option's value.",
+      "example": {
+       "Color": "Black"
+      }
+     },
+     "inventory_items": {
+      "type": "array",
+      "description": "The variant's inventory items to create.",
+      "items": {
+       "$ref": "#/components/schemas/AdminCreateProductVariantInventoryKit"
+      }
+     }
+    }
+   },
+   "AdminCreateProductVariantPrice": {
+    "type": "object",
+    "description": "The details of a variant's price.",
+    "x-schemaName": "AdminCreateProductVariantPrice",
+    "required": [
+     "currency_code",
+     "amount"
+    ],
+    "properties": {
+     "currency_code": {
+      "type": "string",
+      "title": "currency_code",
+      "description": "The price's currency code."
+     },
+     "amount": {
+      "type": "number",
+      "title": "amount",
+      "description": "The price's amount."
+     },
+     "min_quantity": {
+      "type": "number",
+      "title": "min_quantity",
+      "description": "The minimum quantity that must be available in the cart for this price to apply."
+     },
+     "max_quantity": {
+      "type": "number",
+      "title": "max_quantity",
+      "description": "The maximum quantity that must not be surpassed in the cart for this price to apply."
+     },
+     "rules": {
+      "type": "object",
+      "description": "The price's rules.",
+      "example": {
+       "region_id": "reg_123"
+      }
+     }
+    }
+   },
+   "AdminCreateProductVariantInventoryKit": {
+    "type": "object",
+    "description": "The details of a variant's inventory item.",
+    "x-schemaName": "AdminCreateProductVariantInventoryKit",
+    "required": [
+     "inventory_item_id",
+     "required_quantity"
+    ],
+    "properties": {
+     "inventory_item_id": {
+      "type": "string",
+      "title": "inventory_item_id",
+      "description": "The inventory item's ID."
+     },
+     "required_quantity": {
+      "type": "number",
+      "title": "required_quantity",
+      "description": "The number of units a single quantity is equivalent to. For example, if a customer orders one quantity of the variant, Medusa checks the availability of the quantity multiplied by the value set for `required_quantity`. When the customer orders the quantity, Medusa reserves the ordered quantity multiplied by the value set for `required_quantity`."
+     }
+    }
+   },
+   "AdminUpdateProductVariant": {
+    "type": "object",
+    "description": "The properties to update of a product variant.",
+    "x-schemaName": "AdminUpdateProductVariant",
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "title",
+      "description": "The product variant's title."
+     },
+     "sku": {
+      "type": "string",
+      "title": "sku",
+      "description": "The product variant's SKU."
+     },
+     "ean": {
+      "type": "string",
+      "title": "ean",
+      "description": "The product variant's EAN."
+     },
+     "upc": {
+      "type": "string",
+      "title": "upc",
+      "description": "The product variant's UPC."
+     },
+     "barcode": {
+      "type": "string",
+      "title": "barcode",
+      "description": "The product variant's barcode."
+     },
+     "hs_code": {
+      "type": "string",
+      "title": "hs_code",
+      "description": "The product variant's HS code."
+     },
+     "mid_code": {
+      "type": "string",
+      "title": "mid_code",
+      "description": "The product variant's MID code."
+     },
+     "allow_backorder": {
+      "type": "boolean",
+      "title": "allow_backorder",
+      "description": "Whether customers can order the variant even if it's not in stock."
+     },
+     "manage_inventory": {
+      "type": "boolean",
+      "title": "manage_inventory",
+      "description": "Whether the Medusa application manages the variant's inventory. If disabled, the product variant is always considered in stock."
+     },
+     "variant_rank": {
+      "type": "number",
+      "title": "variant_rank",
+      "description": "The product variant's rank among its siblings."
+     },
+     "weight": {
+      "type": "number",
+      "title": "weight",
+      "description": "The product variant's weight."
+     },
+     "length": {
+      "type": "number",
+      "title": "length",
+      "description": "The product variant's length."
+     },
+     "height": {
+      "type": "number",
+      "title": "height",
+      "description": "The product variant's height."
+     },
+     "width": {
+      "type": "number",
+      "title": "width",
+      "description": "The product variant's width."
+     },
+     "origin_country": {
+      "type": "string",
+      "title": "origin_country",
+      "description": "The product variant's origin country."
+     },
+     "material": {
+      "type": "string",
+      "title": "material",
+      "description": "The product variant's material."
+     },
+     "metadata": {
+      "type": "object",
+      "description": "The product variant's metadata, can hold custom key-value pairs.",
+      "externalDocs": {
+       "url": "https://docs.medusajs.com/api/admin#manage-metadata",
+       "description": "Learn how to manage metadata"
+      }
+     },
+     "prices": {
+      "type": "array",
+      "description": "The product variant's prices.",
+      "items": {
+       "$ref": "#/components/schemas/AdminCreateProductVariantPrice"
+      }
+     },
+     "options": {
+      "type": "object",
+      "description": "The product variant's options."
+     }
+    }
+   }
+  }
+ }
+}
