@@ -9,6 +9,8 @@ import { freePort, until } from './shop.mjs'
 
 const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url))
 export const TOKENS = { reader: 'made-up-reader-token', shopkeeper: 'made-up-shopkeeper-token' }
+const running = new Set()
+export const stopAll = () => running.forEach(child => child.kill()) // what a failed test left
 export const said = [] // everything any server answered or logged, to look for secrets
 
 /** Adds `use`: calls a tool and gives { error } or its answer. */
@@ -28,6 +30,7 @@ export async function startServer(settings) {
   const port = await freePort()
   const env = { PATH: process.env.PATH, MCP_PORT: port, READER_TOKEN: TOKENS.reader, SHOPKEEPER_TOKEN: TOKENS.shopkeeper, CALLS_PER_MINUTE: 1000, ...settings }
   const child = spawn(process.execPath, [cli], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  running.add(child)
   let log = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', text => { log += text; said.push(String(text)) })
   const url = `http://127.0.0.1:${port}`

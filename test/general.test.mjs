@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createServer, segment } from '../src/general.mjs'
+import { savePhoto } from '../src/photos.mjs'
 
 const schema = (properties, required = []) => ({ type: 'object', properties, required })
 const text = { type: 'string' }
@@ -33,7 +34,9 @@ const options = {
 
 let http, client
 before(async () => {
-  http = await createServer(options).listen({ host: '127.0.0.1', port: 0 })
+  const server = createServer(options)
+  server.post('/photos', ['owner'], request => savePhoto('/no/such/folder', request, 1000))
+  http = await server.listen({ host: '127.0.0.1', port: 0 })
   client = new Client({ name: 'test', version: '0' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.address().port}/mcp`), { requestInit: { headers: { authorization: 'Bearer o' } } }))
 })
@@ -76,4 +79,15 @@ test('a mistake in the list stops the start', () => {
 test('a part of an address stays one part', () => {
   assert.equal(segment('a/../b?c#d%2F'), 'a%2F..%2Fb%3Fc%23d%252F')
   for (const bad of ['', '.', '..', 5, null, undefined, ['a']]) assert.throws(() => segment(bad))
+})
+
+test('a refused upload gets its answer, and the next request too', async () => {
+  const url = `http://127.0.0.1:${http.address().port}/photos`
+  const send = (token, size) => fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: Buffer.alloc(size), signal: AbortSignal.timeout(2000) }).then(answer => answer.status)
+  for (let i = 0; i < 20; i++) {
+    assert.equal(await send('o', 160_000), 413)
+    assert.equal(await send('wrong', 160_000), 401)
+    assert.equal(await send('g', 160_000), 404)
+    assert.equal(await send('o', 10), 415)
+  }
 })

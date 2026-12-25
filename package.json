@@ -16,7 +16,7 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "start": "node --env-file=.env src/cli.mjs",
-    "test": "node --test --test-timeout=600000 test/*.test.mjs"
+    "test": "node --test --test-timeout=120000 test/*.test.mjs"
   },
   "dependencies": {
     "@prefecthq/fastmcp-ts": "1.21.0",

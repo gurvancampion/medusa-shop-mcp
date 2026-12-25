@@ -129,7 +129,7 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
     if (roleOfToken.size !== Object.keys(tokens).length) throw new Error('Two roles have the same token')
     const http = createHttpServer(async (incoming, outgoing) => {
       const { method, headers, url } = incoming
-      const body = ['GET', 'HEAD'].includes(method) ? {} : { body: Readable.toWeb(incoming), duplex: 'half' }
+      const body = ['GET', 'HEAD'].includes(method) ? {} : { body: incoming, duplex: 'half' } // read only when asked: what is left unread would block the connection
       const gone = new AbortController()
       outgoing.on('close', () => gone.abort())
       try {

@@ -44,10 +44,10 @@ export async function readPhoto(folder, name, max) {
 export async function savePhoto(folder, request, max) {
   const chunks = []
   let size = 0
-  for await (const chunk of request.body ?? []) {
-    if ((size += chunk.length) > max) throw tooBig(max)
-    chunks.push(chunk)
+  for await (const chunk of request.body ?? []) { // read to the end: stopping early would cut the connection before the answer
+    if ((size += chunk.length) <= max) chunks.push(chunk)
   }
+  if (size > max) throw tooBig(max)
   const { bytes, type } = await clean(Buffer.concat(chunks)).catch(error => { throw error instanceof HttpError ? error : new HttpError(422, error.message) })
   if (bytes.length > max) throw tooBig(max)
   const name = `${randomUUID()}.${type}`

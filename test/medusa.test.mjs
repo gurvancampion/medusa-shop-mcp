@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import sharp from 'sharp'
-import { said, startServer, startStdio, TOKENS } from './server.mjs'
+import { said, startServer, startStdio, stopAll, TOKENS } from './server.mjs'
 import { startShop } from './shop.mjs'
 
 const MADE_UP_BUYER = { email: 'made-up.buyer@example.com', address: { first_name: 'Madeup', last_name: 'Buyername', address_1: '1 Invented Street', city: 'Inventedtown', postal_code: '00000', country_code: 'fr', phone: '+33000000000' } }
@@ -36,7 +36,7 @@ before(async () => {
 })
 after(async () => {
   await Promise.all([reader?.close(), shopkeeper?.close()])
-  await server?.stop()
+  stopAll()
   await shop?.stop()
   if (folder) await rm(folder, { recursive: true })
 })
