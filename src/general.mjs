@@ -1,6 +1,7 @@
 // The general layer: an OpenAPI file, a list of operations and written tools make one MCP server.
 // It knows nothing about the API behind it.
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { createHash } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -20,11 +21,12 @@ export function segment(value) {
 }
 
 /**
- * - `operations`: operationId (or "GET /path") → { name, description, roles, only, query, ask }.
- *   `only` lists the fields a caller may send, `query` is always sent and cannot be changed.
+ * - `operations`: operationId (or "GET /path") → { name, description, roles, only, limits, query, ask }.
+ *   `only` lists the fields a caller may send, `limits` adds JSON Schema to some of them,
+ *   `query` is always sent and cannot be changed.
  * - `tokens`: role → token, for HTTP. `role`: the one role of stdio.
  */
-export function createServer({ name, version, instructions, spec, baseUrl, headers, fetch = globalThis.fetch, operations, roles, tokens = {}, role, callsPerMinute }) {
+export function createServer({ name, version, instructions, spec, baseUrl, headers, fetch = globalThis.fetch, operations, roles, tokens = {}, role, allowedOrigins = [], callsPerMinute }) {
   const tools = new Map() // name → { roles, ask, input, query }
   const running = new AsyncLocalStorage() // the tool of the current call
   const rules = new Map() // name → functions that may refuse the call
@@ -69,8 +71,8 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
     client: { baseUrl, headers, fetch: send },
     routeMapFn: route => operationOf(route) ? 'tool' : 'exclude',
     componentFn: (route, component) => {
-      const { name, description, roles, only, query, ask } = operationOf(route)
-      const schema = component.inputSchema = onlyFields(component.inputSchema, only, route)
+      const { name, description, roles, only, limits, query, ask } = operationOf(route)
+      const schema = component.inputSchema = onlyFields(component.inputSchema, only, limits, route)
       const readOnly = route.method.toUpperCase() === 'GET'
       Object.assign(component, { name, description, annotations: hints(readOnly) })
       register(name, { roles, ask, input: z.fromJSONSchema(schema), query })
@@ -109,10 +111,13 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
   }
 
   // The token is checked here, before anything else. FastMCP's own custom routes skip its check, and read a body as text.
-  const roleOfToken = new Map(Object.entries(tokens).map(([role, token]) => [`Bearer ${token}`, role]))
+  const hash = text => createHash('sha256').update(text ?? '').digest('hex') // compared instead of the token, so that the time taken tells nothing about it
+  const roleOfToken = new Map(Object.entries(tokens).map(([role, token]) => [hash(`Bearer ${token}`), role]))
   async function answer(request) {
     try {
-      const role = roleOfToken.get(request.headers.get('authorization'))
+      const origin = request.headers.get('origin') // only a web page sends one
+      if (origin && !allowedOrigins.includes(origin)) throw new HttpError(403, 'This origin is not allowed')
+      const role = roleOfToken.get(hash(request.headers.get('authorization')))
       if (!role) throw new HttpError(401, 'A valid token is needed')
       const route = routes.get(new URL(request.url).pathname)
       if (!route?.roles.includes(role)) throw new HttpError(404, 'Not found')
@@ -129,12 +134,21 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
     if (roleOfToken.size !== Object.keys(tokens).length) throw new Error('Two roles have the same token')
     const http = createHttpServer(async (incoming, outgoing) => {
       const { method, headers, url } = incoming
-      const body = ['GET', 'HEAD'].includes(method) ? {} : { body: incoming, duplex: 'half' } // read only when asked: what is left unread would block the connection
+      const hasBody = !['GET', 'HEAD'].includes(method)
+      // Read only when asked, and still open when a reader stops early: the answer goes out on the same connection.
+      const body = hasBody && { body: incoming.iterator({ destroyOnReturn: false }), duplex: 'half' }
       const gone = new AbortController()
       outgoing.on('close', () => gone.abort())
       try {
         const response = await answer(new Request(new URL(url, 'http://localhost'), { method, headers, signal: gone.signal, ...body }))
-        outgoing.writeHead(response.status, Object.fromEntries(response.headers))
+        const headersOut = Object.fromEntries(response.headers)
+        if (hasBody && !incoming.readableEnded) { // answered before the end of the request: do not read the rest
+          const text = await response.text()
+          outgoing.writeHead(response.status, { ...headersOut, connection: 'close', 'content-length': Buffer.byteLength(text) }).write(text)
+          setTimeout(() => outgoing.destroy(), 1000) // closing at once could cut off the answer
+          return
+        }
+        outgoing.writeHead(response.status, headersOut)
         await pipeline(response.body ? Readable.fromWeb(response.body) : [], outgoing)
       }
       catch { outgoing.destroy() } // the caller left, or sent what is not HTTP
@@ -160,27 +174,27 @@ export class HttpError extends Error {
 const hints = readOnly => ({ readOnlyHint: readOnly, destructiveHint: !readOnly, openWorldHint: false })
 
 /** Keeps the listed fields and the IDs of the address, and refuses all others, at every depth. */
-function onlyFields({ properties, required = [], $defs = {}, ...schema }, only, route) {
+function onlyFields({ properties, required = [], $defs = {}, ...schema }, only, limits = {}, route) {
   const kept = {}
   for (const field of only) {
     if (!properties[field]) throw new Error(`"${field}" is not a field of ${route.method} ${route.path}`)
-    kept[field] = properties[field]
+    kept[field] = { ...properties[field], ...limits[field] }
   }
   for (const { name, location, description } of route.parameters) {
     // FastMCP adds "__path" when the body has a field of the same name.
     if (location === 'path') kept[`${name}__path` in properties ? `${name}__path` : name] = { type: 'string', pattern: ID.source, description }
   }
   const used = {}
-  const close = node => {
-    if (Array.isArray(node)) return node.map(close)
+  const close = (node, isFields = false) => { // `isFields`: the node lists fields by name, and is not a schema itself
+    if (Array.isArray(node)) return node.map(one => close(one))
     if (!node || typeof node !== 'object') return node
     if (typeof node.$ref === 'string') {
       const name = node.$ref.split('/').pop()
       if (!(name in used)) { used[name] = {}; used[name] = close($defs[name]) }
       return node
     }
-    const closed = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, close(value)]))
-    if ([node.type].flat().includes('object') && node.properties) closed.additionalProperties = false
+    const closed = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, close(value, !isFields && key === 'properties')]))
+    if (!isFields && node.properties) Object.assign(closed, { type: node.type ?? 'object', additionalProperties: false }) // Zod ignores the fields without a type
     return closed
   }
   const result = close({ ...schema, type: 'object', properties: kept, required: required.filter(field => field in kept) })

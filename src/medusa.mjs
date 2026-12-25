@@ -11,13 +11,14 @@ const SHOPKEEPER = ['shopkeeper']
 const PRICES = 'variants.id,variants.title,variants.prices.id,variants.prices.amount,variants.prices.currency_code,variants.prices.min_quantity,variants.prices.max_quantity,variants.prices.price_rules.attribute,variants.prices.price_rules.value'
 const STOCK = 'variants.id,variants.title,variants.inventory_items.inventory.id,variants.inventory_items.inventory.location_levels.location_id,variants.inventory_items.inventory.location_levels.stocked_quantity,variants.inventory_items.inventory.location_levels.reserved_quantity'
 const TEXTS = 'id,title,subtitle,description,status'
+const PAGE = { limit: { type: 'integer', minimum: 0 }, offset: { type: 'integer', minimum: 0 } }
 const ORDER = 'id,display_id,created_at,status,payment_status,fulfillment_status,currency_code,total' // nothing about the buyer
 
 export const operations = {
-  GetProducts: { name: 'list_products', roles: EVERYONE, description: 'Search products by text or status.', only: ['q', 'status', 'limit', 'offset'], query: { fields: 'id,title,status,thumbnail' } },
+  GetProducts: { name: 'list_products', roles: EVERYONE, description: 'Search products by text or status.', only: ['q', 'status', 'limit', 'offset'], limits: PAGE, query: { fields: 'id,title,status,thumbnail' } },
   GetProductsId: { name: 'get_product', roles: EVERYONE, description: 'One product: texts, photos, variants, prices and stock.', only: [], query: { fields: `${TEXTS},thumbnail,images.url,${PRICES},${STOCK}` } },
-  PostProductsId: { name: 'change_texts', roles: SHOPKEEPER, description: 'Change the title, subtitle or description of a product.', only: ['title', 'subtitle', 'description'], query: { fields: TEXTS } },
-  GetOrders: { name: 'list_orders', roles: EVERYONE, description: 'The latest orders, without the buyers\' details.', only: ['limit', 'offset'], query: { fields: ORDER, order: '-created_at' } },
+  PostProductsId: { name: 'change_texts', roles: SHOPKEEPER, description: 'Change the title, subtitle or description of a product.', only: ['title', 'subtitle', 'description'], limits: { title: { pattern: '\\S' } }, query: { fields: TEXTS } },
+  GetOrders: { name: 'list_orders', roles: EVERYONE, description: 'The latest orders, without the buyers\' details.', only: ['limit', 'offset'], limits: PAGE, query: { fields: ORDER, order: '-created_at' } },
   GetOrdersId: { name: 'get_order', roles: EVERYONE, description: 'One order and its items, without the buyer\'s details.', only: [], query: { fields: `${ORDER},items.title,items.quantity,items.unit_price` } },
 }
 
@@ -34,6 +35,7 @@ export function createMedusaServer(settings) {
     roles: EVERYONE,
     tokens: Object.fromEntries(Object.entries({ reader: settings.READER_TOKEN, shopkeeper: settings.SHOPKEEPER_TOKEN }).filter(([, token]) => token)),
     role: settings.MCP_ROLE,
+    allowedOrigins: settings.ALLOWED_ORIGINS,
     callsPerMinute: settings.CALLS_PER_MINUTE,
   })
   const { tool, post } = server
@@ -74,6 +76,7 @@ export function createMedusaServer(settings) {
 
   async function readVariant(product_id, variant_id, fields) {
     const { product } = await api('GET', ['products', product_id], { query: { fields } })
+    if (!product.variants.length) throw new Error('This product has no variants: add one in Medusa')
     const variant = variant_id ? product.variants.find(one => one.id === variant_id) : product.variants.length === 1 && product.variants[0]
     if (!variant) throw new Error(`Name one variant of this product: ${product.variants.map(one => `${one.id} (${one.title})`).join(', ')}`)
     return variant
@@ -98,7 +101,7 @@ export function createMedusaServer(settings) {
     name: 'create_product', roles: SHOPKEEPER, annotations: { destructiveHint: false },
     description: 'Create a product from photos, with one price and its stock. It is always a draft: nothing is published.',
     input: {
-      title: z.string().min(1), subtitle: z.string().optional(), description: z.string().optional(), price, quantity: quantity.default(1),
+      title: z.string().regex(/\S/), subtitle: z.string().optional(), description: z.string().optional(), price, quantity: quantity.default(1),
       photos: z.array(z.string().min(1)).min(1).max(12).describe('File names in the photo folder, or names given by the upload address. The main photo first'),
     },
   }, async ({ title, subtitle, description, price, quantity, photos }) => {
@@ -150,10 +153,12 @@ export function createMedusaServer(settings) {
     if (variant.inventory_items?.length !== 1) throw new Error(`This variant has ${variant.inventory_items?.length ?? 0} inventory items instead of one: set its stock in Medusa`)
     const { inventory } = variant.inventory_items[0]
     const level = inventory.location_levels?.find(one => one.location_id === location_id)
+    const reserved = level?.reserved_quantity ?? 0
+    if (quantity < reserved) throw new Error(`Not changed: ${reserved} are reserved by orders, so the stock cannot be ${quantity}`)
     const levels = ['inventory-items', inventory.id, 'location-levels']
     if (level) await api('POST', [...levels, location_id], { body: { stocked_quantity: quantity } })
     else await api('POST', levels, { body: { location_id, stocked_quantity: quantity } })
-    return { id, variant_id: variant.id, before: level?.stocked_quantity ?? 0, after: quantity, reserved_by_orders: level?.reserved_quantity ?? 0 }
+    return { id, variant_id: variant.id, before: level?.stocked_quantity ?? 0, after: quantity, reserved_by_orders: reserved }
   })
 
   tool({
@@ -162,9 +167,11 @@ export function createMedusaServer(settings) {
     input: { id: product_id, title: z.string(), price: price.describe('The base price, in major units. With several variants, the lowest') },
   }, async ({ id, title, price }) => {
     const code = await currency()
-    const { product } = await api('GET', ['products', id], { query: { fields: `title,${PRICES}` } })
+    const { product } = await api('GET', ['products', id], { query: { fields: `title,status,${PRICES}` } })
+    if (product.status !== 'draft') throw new Error(`Not published: this product is ${product.status}, not a draft`)
     const prices = product.variants.map(variant => basePrice(variant, code)?.amount)
-    if (!prices.length || prices.includes(undefined)) throw new Error(`A variant has no price in ${code}`)
+    if (!prices.length) throw new Error('Not published: this product has no variants')
+    if (prices.includes(undefined)) throw new Error(`Not published: a variant has no base price in ${code}, one for all regions`)
     const lowest = Math.min(...prices)
     if (product.title !== title || lowest !== price) throw new Error(`Not published. The product is "${product.title}" at ${lowest} ${code}: ask again with these`)
     await api('POST', ['products', id], { body: { status: 'published' } })

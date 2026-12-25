@@ -163,6 +163,15 @@ test('unknown and hidden fields are refused, and wrong types too', async () => {
   assert.equal((await readPiece(id)).status, 'draft')
 })
 
+test('an empty title and a negative limit are refused', async () => {
+  for (const title of ['', '  ']) {
+    assert.match((await shopkeeper.use('change_texts', { id: piece.id, title })).error, /title/)
+    assert.match((await shopkeeper.use('create_product', newPiece(title))).error, /title/)
+  }
+  for (const wrong of [{ limit: -1 }, { offset: -1 }, { limit: 1.5 }]) for (const tool of ['list_products', 'list_orders']) assert.match((await reader.use(tool, wrong)).error, /limit|offset/, tool)
+  assert.equal((await readPiece(piece.id)).title, 'Made-up hat')
+})
+
 test('texts, and the list of products', async () => {
   const { product } = await shopkeeper.use('change_texts', { id: piece.id, title: 'Made-up red hat', subtitle: 'Soft', description: 'Still not real' })
   assert.deepEqual([product.title, product.subtitle, product.description, product.status], ['Made-up red hat', 'Soft', 'Still not real', 'draft'])
@@ -234,6 +243,36 @@ test('the stock', async () => {
   assert.deepEqual([answer.before, answer.after], [3, 1])
   const { product } = await reader.use('get_product', { id: piece.id })
   assert.equal(product.variants[0].inventory_items[0].inventory.location_levels[0].stocked_quantity, 1)
+})
+
+test('the stock cannot go below what orders reserve', async () => {
+  const { product } = await shop.admin('GET', `products/${piece.id}?fields=variants.inventory_items.inventory_item_id`)
+  const { stock_locations: [{ id: location_id }] } = await shop.admin('GET', 'stock-locations')
+  await shopkeeper.use('set_stock', { id: piece.id, quantity: 5 })
+  const { reservation } = await shop.admin('POST', 'reservations', { inventory_item_id: product.variants[0].inventory_items[0].inventory_item_id, location_id, quantity: 3 })
+  assert.match((await shopkeeper.use('set_stock', { id: piece.id, quantity: 2 })).error, /3 are reserved/)
+  assert.deepEqual(await shopkeeper.use('set_stock', { id: piece.id, quantity: 3 }).then(({ before, after, reserved_by_orders }) => [before, after, reserved_by_orders]), [5, 3, 3])
+  await shop.admin('DELETE', `reservations/${reservation.id}`)
+})
+
+test('a product without variants: the answer says so', async () => {
+  const { product } = await shop.admin('POST', 'products', { title: 'Made-up nothing', options: [{ title: 'Size', values: ['S'] }] })
+  const calls = { change_price: { price: 1 }, set_stock: { quantity: 1 }, publish_product: { title: 'Made-up nothing', price: 1 } }
+  for (const [name, args] of Object.entries(calls)) assert.match((await shopkeeper.use(name, { id: product.id, ...args })).error, /has no variants/, name)
+})
+
+test('only a draft with a base price can be published', async () => {
+  const { product } = await shop.admin('POST', 'products', { title: 'Made-up scarf', options: [{ title: 'Size', values: ['S'] }], variants: [{ title: 'S', options: { Size: 'S' }, prices: [{ currency_code: 'eur', amount: 20 }] }] })
+  const publish = () => shopkeeper.use('publish_product', { id: product.id, title: 'Made-up scarf', price: 20 })
+  for (const status of ['proposed', 'rejected', 'published']) {
+    await shop.admin('POST', `products/${product.id}`, { status })
+    assert.match((await publish()).error, new RegExp(`is ${status}, not a draft`))
+    assert.equal((await readPiece(product.id)).status, status)
+  }
+  await shop.admin('POST', `products/${product.id}`, { status: 'draft' })
+  const { regions: [region] } = await shop.admin('GET', 'regions')
+  await shop.admin('POST', `products/${product.id}/variants/${product.variants[0].id}`, { prices: [{ currency_code: 'eur', amount: 20, rules: { region_id: region.id } }] })
+  assert.match((await publish()).error, /no base price in eur/)
 })
 
 test('a product with several variants: the variant must be named', async () => {

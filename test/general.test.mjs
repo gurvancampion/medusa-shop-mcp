@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createServer, segment } from '../src/general.mjs'
 import { savePhoto } from '../src/photos.mjs'
+import { readSettings } from '../src/settings.mjs'
 
 const schema = (properties, required = []) => ({ type: 'object', properties, required })
 const text = { type: 'string' }
@@ -17,18 +18,18 @@ const spec = {
       get: { operationId: 'readBook', parameters: [{ name: 'id', in: 'path', required: true, schema: text }], responses: {} },
       post: {
         operationId: 'changeBook', parameters: [{ name: 'id', in: 'path', required: true, schema: text }], responses: {},
-        requestBody: { content: { 'application/json': { schema: schema({ id: text, title: text, secret: text, cover: { ...schema({ colour: text }), type: ['object', 'null'] }, author: { $ref: '#/components/schemas/Author' } }, ['secret']) } } },
+        requestBody: { content: { 'application/json': { schema: schema({ id: text, title: text, secret: text, cover: { ...schema({ colour: text }), type: ['object', 'null'] }, shelf: { properties: { room: text, properties: { properties: { floor: text } } } }, author: { $ref: '#/components/schemas/Author' } }, ['secret']) } } },
       },
     },
   },
 }
 const operations = {
   'GET /books': { name: 'list_books', description: 'x', roles: ['guest', 'owner'], only: ['q'], query: { fields: 'title' } },
-  changeBook: { name: 'change_book', description: 'x', roles: ['owner'], only: ['title', 'author', 'cover'], ask: true },
+  changeBook: { name: 'change_book', description: 'x', roles: ['owner'], only: ['title', 'author', 'cover', 'shelf'], limits: { title: { minLength: 2 } }, ask: true },
 }
 const sent = []
 const options = {
-  name: 'library', version: '1', spec, operations, baseUrl: 'http://library.example/v1', headers: { 'x-key': 'k' }, roles: ['guest', 'owner'], tokens: { guest: 'g', owner: 'o' }, callsPerMinute: 100,
+  name: 'library', version: '1', spec, operations, baseUrl: 'http://library.example/v1', headers: { 'x-key': 'k' }, roles: ['guest', 'owner'], tokens: { guest: 'g', owner: 'o' }, callsPerMinute: 1000, allowedOrigins: ['https://chat.example'],
   fetch: async (url, { method, body }) => { sent.push([method, String(url), body && JSON.parse(body)]); return Response.json({ ok: true }) },
 }
 
@@ -45,7 +46,7 @@ const refused = async args => (await client.callTool({ name: 'change_book', argu
 
 test('only the listed operations become tools, with only the listed fields', async () => {
   const { tools } = await client.listTools()
-  assert.deepEqual(tools.map(tool => [tool.name, Object.keys(tool.inputSchema.properties)]), [['list_books', ['q']], ['change_book', ['title', 'author', 'cover', 'id__path']]])
+  assert.deepEqual(tools.map(tool => [tool.name, Object.keys(tool.inputSchema.properties)]), [['list_books', ['q']], ['change_book', ['title', 'author', 'cover', 'shelf', 'id__path']]])
   assert.deepEqual(tools[1].inputSchema.required, ['id__path'])
   assert.deepEqual(tools.map(tool => tool.annotations.readOnlyHint), [true, false])
 })
@@ -61,10 +62,13 @@ test('unknown fields are refused at every depth, and nothing is sent', async () 
   assert.ok(await refused({ id__path, author: { name: 'x', secret: 'x' } }))
   assert.ok(await refused({ id__path, author: { papers: [{ title: 'x', secret: 'x' }] } }))
   assert.ok(await refused({ id__path, cover: { colour: 'x', secret: 'x' } }))
+  assert.ok(await refused({ id__path, shelf: { room: 'x', secret: 'x' } }), 'an object without a type')
+  assert.ok(await refused({ id__path, shelf: { properties: { floor: 'x', secret: 'x' } } }), 'a field that is itself named properties')
+  assert.ok(await refused({ id__path, title: 'x' }), 'a limit of the list')
   assert.ok(await refused({ id__path: '../users', title: 'x' }))
   assert.equal(sent.length, 0)
-  assert.equal(await refused({ id__path, title: 'x', author: { name: 'y', papers: [{ title: 'z' }] } }), false)
-  assert.deepEqual(sent.pop(), ['POST', 'http://library.example/v1/books/book_1', { title: 'x', author: { name: 'y', papers: [{ title: 'z' }] } }])
+  assert.equal(await refused({ id__path, title: 'xx', shelf: { room: 'x', properties: { floor: 'x' } }, author: { name: 'y', papers: [{ title: 'z' }] } }), false)
+  assert.deepEqual(sent.pop(), ['POST', 'http://library.example/v1/books/book_1', { title: 'xx', shelf: { room: 'x', properties: { floor: 'x' } }, author: { name: 'y', papers: [{ title: 'z' }] } }])
 })
 
 test('a mistake in the list stops the start', () => {
@@ -90,4 +94,24 @@ test('a refused upload gets its answer, and the next request too', async () => {
     assert.equal(await send('g', 160_000), 404)
     assert.equal(await send('o', 10), 415)
   }
+})
+
+test('an endless upload is stopped', async () => {
+  let sent = 0
+  const endless = new ReadableStream({ pull(controller) { sent += 65536; controller.enqueue(new Uint8Array(65536)) } })
+  const answer = await fetch(`http://127.0.0.1:${http.address().port}/photos`, { method: 'POST', headers: { authorization: 'Bearer o' }, body: endless, duplex: 'half', signal: AbortSignal.timeout(3000) })
+  assert.equal(answer.status, 413)
+  assert.match((await answer.json()).error, /limit for a photo/)
+  assert.ok(sent < 50_000_000)
+})
+
+test('a request from a web page is refused, unless its origin is allowed', async () => {
+  const url = `http://127.0.0.1:${http.address().port}`
+  const send = (path, origin, token = 'o') => fetch(url + path, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(origin && { origin }) }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }).then(answer => answer.status)
+  for (const origin of ['https://evil.example', 'http://localhost', 'null', 'https://chat.example.evil.example']) for (const path of ['/mcp', '/photos']) assert.equal(await send(path, origin), 403, origin)
+  assert.equal(await send('/mcp', 'https://chat.example'), 200)
+  assert.equal(await send('/mcp', 'https://chat.example', 'wrong'), 401)
+  assert.equal(await send('/mcp'), 200)
+  const origins = ALLOWED_ORIGINS => readSettings({ MEDUSA_URL: 'http://shop.example', MEDUSA_API_KEY: 'x', ALLOWED_ORIGINS }).ALLOWED_ORIGINS
+  assert.deepEqual([origins(undefined), origins('https://a.example, https://b.example')], [[], ['https://a.example', 'https://b.example']])
 })

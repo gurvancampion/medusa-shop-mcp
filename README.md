@@ -17,7 +17,7 @@ Not on npm yet: run it from a clone.
 | `publish_product` | Put a draft on sale, after asking a person (see [Publishing](#publishing-asks-a-person-if-the-chat-client-does)) | shopkeeper |
 | `take_offline` | Make a product a draft again | shopkeeper |
 
-It cannot delete a product, refund, or see customers and settings.
+It cannot delete a product, refund, or see customers and settings. Kits are not supported: when a variant is made of several pieces, set its stock in Medusa.
 
 ## Connect your shop
 
@@ -85,6 +85,10 @@ It answers `{"photo":"3f0c….jpeg"}`: use that name in `create_product`.
 
 If that matters, give that client the reader's token.
 
+**What the question shows:** the title and the base price in the shop's currency, or the lowest one when the product has several variants. The server refuses if they are not what the shop holds. The question does not show the texts, photos, stock, other currencies, regional prices or sales.
+
+**What asks no question:** `change_texts`, `change_price`, `set_stock` and `take_offline` also work on a product that is already on sale, and the shop's customers see the change at once.
+
 ## Settings
 
 | Setting | Default | |
@@ -94,11 +98,12 @@ If that matters, give that client the reader's token.
 | `MCP_HOST` | `127.0.0.1` | The address HTTP listens on |
 | `READER_TOKEN`, `SHOPKEEPER_TOKEN` | | One token per role, 16 characters or more. HTTP needs at least one |
 | `MCP_ROLE` | | The role over stdio: `reader` or `shopkeeper` |
-| `CALLS_PER_MINUTE` | `60` | For each token |
+| `ALLOWED_ORIGINS` | | Web pages send their origin, and all are refused. List exceptions with commas, such as `https://chat.example`. This is a check only: the server sends no CORS headers |
+| `CALLS_PER_MINUTE` | `60` | Tool calls and uploads, for each token. Other requests, such as listing the tools, are not counted |
 | `CURRENCY` | the only one | Such as `eur` |
 | `STOCK_LOCATION_ID`, `SALES_CHANNEL_ID`, `SHIPPING_PROFILE_ID` | the only one | When the shop has several, the server asks for the setting and names the choices |
 | `PHOTO_DIR` | | The only folder photos are read from. Uploads are saved there, and stay until you delete them |
-| `MAX_PHOTO_MB` | `10` | The limit for one photo |
+| `MAX_PHOTO_MB` | `10` | The limit for one photo, before and after cleaning. A photo may also have 50 million pixels at most |
 | `EXTENSION` | | Your own file, below |
 
 ## Your own tools and rules
