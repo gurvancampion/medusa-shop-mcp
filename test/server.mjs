@@ -8,7 +8,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { freePort, until } from './shop.mjs'
 
 const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url))
-export const TOKENS = { reader: 'made-up-reader-token', shopkeeper: 'made-up-shopkeeper-token' }
+export const TOKENS = { reader: 'made-up-reader-token', shopkeeper: 'made-up-shopkeeper-token', owner: 'made-up-owner-token' }
 const running = new Set()
 export const stopAll = () => running.forEach(child => child.kill()) // what a failed test left
 export const said = [] // everything any server answered or logged, to look for secrets
@@ -28,7 +28,7 @@ async function connect(transport) {
 
 export async function startServer(settings) {
   const port = await freePort()
-  const env = { PATH: process.env.PATH, MCP_PORT: port, READER_TOKEN: TOKENS.reader, SHOPKEEPER_TOKEN: TOKENS.shopkeeper, CALLS_PER_MINUTE: 1000, ...settings }
+  const env = { PATH: process.env.PATH, MCP_PORT: port, READER_TOKEN: TOKENS.reader, SHOPKEEPER_TOKEN: TOKENS.shopkeeper, OWNER_TOKEN: TOKENS.owner, CALLS_PER_MINUTE: 1000, ...settings }
   const child = spawn(process.execPath, [cli], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   running.add(child)
   let log = ''

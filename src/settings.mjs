@@ -13,7 +13,8 @@ const Settings = z.object({
   MCP_HOST: z.string().default('127.0.0.1'),
   READER_TOKEN: token,
   SHOPKEEPER_TOKEN: token,
-  MCP_ROLE: z.enum(['reader', 'shopkeeper']).optional(),
+  OWNER_TOKEN: token,
+  MCP_ROLE: z.enum(['reader', 'shopkeeper', 'owner']).optional(),
   ALLOWED_ORIGINS: z.string().default('').transform(list => list.split(',').map(one => one.trim()).filter(Boolean)),
   CALLS_PER_MINUTE: z.coerce.number().int().positive().default(60),
 

@@ -21,20 +21,20 @@ export function segment(value) {
 }
 
 /**
- * - `operations`: operationId (or "GET /path") → { name, description, roles, only, limits, query, ask }.
+ * - `operations`: operationId (or "GET /path") → { name, description, roles, only, limits, query, queryOf, ask }.
  *   `only` lists the fields a caller may send, `limits` adds JSON Schema to some of them,
- *   `query` is always sent and cannot be changed.
+ *   `query` is always sent and cannot be changed. `queryOf` gives a role another one.
  * - `tokens`: role → token, for HTTP. `role`: the one role of stdio.
  */
 export function createServer({ name, version, instructions, spec, baseUrl, headers, fetch = globalThis.fetch, operations, roles, tokens = {}, role, allowedOrigins = [], callsPerMinute }) {
-  const tools = new Map() // name → { roles, ask, input, query }
-  const running = new AsyncLocalStorage() // the tool of the current call
+  const tools = new Map() // name → { roles, ask, input, query, queryOf }
+  const running = new AsyncLocalStorage() // the fixed query of the current call
   const rules = new Map() // name → functions that may refuse the call
 
-  function register(name, { roles: allowed, ask = false, input, query }) {
+  function register(name, { roles: allowed, ask = false, input, query, queryOf }) {
     if (tools.has(name)) throw new Error(`Two tools are named ${name}`)
     if (!allowed?.length || !allowed.every(r => roles.includes(r))) throw new Error(`${name}: "roles" must name at least one of ${roles.join(', ')}`)
-    tools.set(name, { roles: allowed, ask, input, query })
+    tools.set(name, { roles: allowed, ask, input, query, queryOf })
   }
 
   const calls = new Map() // role → { since, count }: one token per role, so one counter per token
@@ -60,7 +60,7 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
       const checked = tool.input.safeParse(args) // FastMCP does not check the fields of a generated tool
       if (!checked.success) throw new Error(z.prettifyError(checked.error))
       for (const rule of rules.get(name) ?? []) await rule(checked.data)
-      return running.run(tool, next)
+      return running.run(tool.queryOf?.[roleOf(context)] ?? tool.query ?? {}, next)
     },
   }
 
@@ -71,11 +71,11 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
     client: { baseUrl, headers, fetch: send },
     routeMapFn: route => operationOf(route) ? 'tool' : 'exclude',
     componentFn: (route, component) => {
-      const { name, description, roles, only, limits, query, ask } = operationOf(route)
+      const { name, description, roles, only, limits, query, queryOf, ask } = operationOf(route)
       const schema = component.inputSchema = onlyFields(component.inputSchema, only, limits, route)
       const readOnly = route.method.toUpperCase() === 'GET'
       Object.assign(component, { name, description, annotations: hints(readOnly) })
-      register(name, { roles, ask, input: z.fromJSONSchema(schema), query })
+      register(name, { roles, ask, input: z.fromJSONSchema(schema), query, queryOf })
     },
   })
   // FastMCP only logs an error thrown above, so look at what was really made.
@@ -83,7 +83,7 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
 
   function send(url, init) {
     const address = new URL(url)
-    for (const [key, value] of Object.entries(running.getStore().query ?? {})) address.searchParams.set(key, value)
+    for (const [key, value] of Object.entries(running.getStore())) address.searchParams.set(key, value)
     return fetch(address, init)
   }
 

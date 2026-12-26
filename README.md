@@ -1,6 +1,6 @@
 # medusa-shop-mcp
 
-Manage a self-hosted [Medusa](https://medusajs.com) v2 shop from a chat: list products from photos, change prices and stock, publish, and see orders. It is an [MCP](https://modelcontextprotocol.io) server, tested on Medusa 2.25.2.
+Manage a self-hosted [Medusa](https://medusajs.com) v2 shop from a chat: list products from photos, change prices and stock, publish, and handle orders, discounts and delivery prices. It is an [MCP](https://modelcontextprotocol.io) server, tested on Medusa 2.25.2.
 
 Not on npm yet: run it from a clone.
 
@@ -8,16 +8,25 @@ Not on npm yet: run it from a clone.
 
 | Tool | What it does | Who |
 |---|---|---|
-| `list_products`, `get_product` | Search and read products, with prices and stock | reader, shopkeeper |
-| `list_orders`, `get_order` | Read orders, without the buyer's details | reader, shopkeeper |
-| `create_product` | Create a product from photos, always as a draft | shopkeeper |
-| `change_texts` | Change the title, subtitle or description | shopkeeper |
-| `change_price` | Change one price. Other currencies, regional prices, quantity prices and sales stay | shopkeeper |
-| `set_stock` | Set how many are in stock | shopkeeper |
-| `publish_product` | Put a draft on sale, after asking a person (see [Publishing](#publishing-asks-a-person-if-the-chat-client-does)) | shopkeeper |
-| `take_offline` | Make a product a draft again | shopkeeper |
+| `list_products`, `get_product` | Search and read products, with prices and stock | everyone |
+| `list_orders`, `get_order` | Read orders. Only for the owner, `get_order` also gives the buyer's name, email, phone and delivery address | everyone |
+| `create_product` | Create a product from photos, always as a draft | shopkeeper, owner |
+| `change_texts` | Change the title, subtitle or description | shopkeeper, owner |
+| `change_price` | Change one price. Other currencies, regional prices, quantity prices and sales stay | shopkeeper, owner |
+| `set_stock` | Set how many are in stock | shopkeeper, owner |
+| `publish_product` | Put a draft on sale, after asking a person (see [below](#some-tools-ask-a-person-if-the-chat-client-does)) | shopkeeper, owner |
+| `take_offline` | Make a product a draft again | shopkeeper, owner |
+| `send_order` | Mark all the items of an order as sent, with an optional tracking number and link | owner |
+| `refund_order` | Refund all or part of what was paid, with a reason | owner |
+| `cancel_order` | Cancel an order that was not sent, and refund what was paid | owner |
+| `list_discounts`, `create_discount`, `stop_discount` | A code or an automatic discount: a percentage or an amount, on everything or on chosen products, with optional dates. A code can have a limit of uses | owner |
+| `list_delivery_prices`, `change_delivery_price` | See the prices of the delivery options, and change a flat one. Other currencies, regional prices and prices with conditions stay | owner |
+| `change_photos` | Add, remove and order the photos of a product | owner |
+| `list_collections`, `set_collections` | Put a product in a collection or categories, and create one | owner |
 
-It cannot delete a product, refund, or see customers and settings. Kits are not supported: when a variant is made of several pieces, set its stock in Medusa.
+It cannot delete a product, or see the list of customers and the settings. `send_order` is only for a delivery handled by hand, with Medusa's manual provider: when a carrier makes the label, send the order in Medusa's admin. A delivery price calculated by a carrier is shown, but cannot be changed. A photo removed from a product stays in the shop's file storage.
+
+Kits are not supported: when a variant is made of several pieces, set its stock in Medusa.
 
 ## Connect your shop
 
@@ -35,7 +44,7 @@ cp .env.example .env
 
 **2. Make a key.** In Medusa Admin, open **Settings**, then **Secret API Keys**, and create one. This key can do everything in the shop. It stays in this server.
 
-**3. Fill in `.env`.** Set `MEDUSA_URL`, `MEDUSA_API_KEY` and `SHOPKEEPER_TOKEN`. Make the token with `openssl rand -hex 32`. Set `READER_TOKEN` too if someone should only read.
+**3. Fill in `.env`.** Set `MEDUSA_URL`, `MEDUSA_API_KEY` and `SHOPKEEPER_TOKEN`. Make the token with `openssl rand -hex 32`. Set `READER_TOKEN` too if someone should only read, and `OWNER_TOKEN` for the person who handles orders, refunds and discounts.
 
 **4. Start**
 
@@ -59,7 +68,7 @@ Any other MCP client works the same way: the address, and an `Authorization` hea
 
 ### Without HTTP
 
-A chat client on the same computer can also start the server itself, over stdio. Leave `MCP_PORT` empty in `.env` and set `MCP_ROLE` to `reader` or `shopkeeper`. Then, from this folder:
+A chat client on the same computer can also start the server itself, over stdio. Leave `MCP_PORT` empty in `.env` and set `MCP_ROLE` to `reader`, `shopkeeper` or `owner`. Then, from this folder:
 
 ```sh
 claude mcp add shop -- node --env-file="$PWD/.env" "$PWD/src/cli.mjs"
@@ -71,7 +80,7 @@ Write the whole path in `PHOTO_DIR` and `EXTENSION`: the client chooses the fold
 
 Set `MCP_HOST=0.0.0.0` and put a proxy with HTTPS in front: without HTTPS, the token can be read on the way. Never open the port to the internet directly.
 
-Photos then come through `/photos`, with the shopkeeper's token:
+Photos then come through `/photos`, with the shopkeeper's or the owner's token:
 
 ```sh
 curl https://mcp.your-shop.example/photos -H "Authorization: Bearer YOUR_TOKEN" --data-binary @hat.jpg
@@ -79,15 +88,19 @@ curl https://mcp.your-shop.example/photos -H "Authorization: Bearer YOUR_TOKEN" 
 
 It answers `{"photo":"3f0c….jpeg"}`: use that name in `create_product`.
 
-## Publishing asks a person, if the chat client does
+## Some tools ask a person, if the chat client does
 
-`publish_product` carries the mark `anthropic/requiresUserInteraction`. **The question depends on the chat client.** Claude Code reads the mark and asks a person each time. Another client may ignore it and publish without asking, and so can any program that has the shopkeeper's token. This server cannot know whether a person was asked.
+`publish_product` and the owner's `send_order`, `refund_order`, `cancel_order`, `create_discount`, `stop_discount` and `change_delivery_price` carry the mark `anthropic/requiresUserInteraction`. **The question depends on the chat client.** Claude Code reads the mark and asks a person each time. Another client may ignore it and publish or refund without asking, and so can any program that has the shopkeeper's or the owner's token. This server cannot know whether a person was asked.
 
 If that matters, give that client the reader's token.
 
-**What the question shows:** the title and the base price in the shop's currency, or the lowest one when the product has several variants. The server refuses if they are not what the shop holds. The question does not show the texts, photos, stock, other currencies, regional prices or sales.
+**What the question shows for `publish_product`:** the title and the base price in the shop's currency, or the lowest one when the product has several variants. The server refuses if they are not what the shop holds. The question does not show the texts, photos, stock, other currencies, regional prices or sales.
 
-**What asks no question:** `change_texts`, `change_price`, `set_stock` and `take_offline` also work on a product that is already on sale, and the shop's customers see the change at once.
+**For the owner's tools:** the order's number, with the amount for a refund or a cancellation; the discount; the old and the new delivery price. The server refuses a number, code, title or price that is not what the shop holds. Amounts are in the order's currency, or the shop's for a discount or a delivery price.
+
+**When the answer to a refund or a cancellation is lost,** the server does not send it again. It says to read the order first.
+
+**What asks no question:** `change_texts`, `change_price`, `set_stock`, `take_offline`, `change_photos` and `set_collections` also work on a product that is already on sale, and the shop's customers see the change at once.
 
 ## Settings
 
@@ -96,8 +109,8 @@ If that matters, give that client the reader's token.
 | `MEDUSA_URL`, `MEDUSA_API_KEY` | needed | The shop and its secret key |
 | `MCP_PORT` | | HTTP on this port. Without it, stdio |
 | `MCP_HOST` | `127.0.0.1` | The address HTTP listens on |
-| `READER_TOKEN`, `SHOPKEEPER_TOKEN` | | One token per role, 16 characters or more. HTTP needs at least one |
-| `MCP_ROLE` | | The role over stdio: `reader` or `shopkeeper` |
+| `READER_TOKEN`, `SHOPKEEPER_TOKEN`, `OWNER_TOKEN` | | One token per role, 16 characters or more. HTTP needs at least one |
+| `MCP_ROLE` | | The role over stdio: `reader`, `shopkeeper` or `owner` |
 | `ALLOWED_ORIGINS` | | Web pages send their origin, and all are refused. List exceptions with commas, such as `https://chat.example`. This is a check only: the server sends no CORS headers |
 | `CALLS_PER_MINUTE` | `60` | Tool calls and uploads, for each token. Other requests, such as listing the tools, are not counted |
 | `CURRENCY` | the only one | Such as `eur` |
