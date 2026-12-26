@@ -1,6 +1,8 @@
 // Every tool and rule, on a real Medusa.
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -10,9 +12,10 @@ import { startShop } from './shop.mjs'
 
 const MADE_UP_BUYER = { email: 'made-up.buyer@example.com', address: { first_name: 'Madeup', last_name: 'Buyername', address_1: '1 Invented Street', city: 'Inventedtown', postal_code: '00000', country_code: 'fr', phone: '+33000000000' } }
 const SHOPKEEPER_TOOLS = ['change_price', 'change_texts', 'create_product', 'publish_product', 'set_stock', 'take_offline']
+const OWNER_TOOLS = ['cancel_order', 'change_category_products', 'change_collection_products', 'change_photos', 'create_category', 'create_collection', 'create_discount', 'list_categories', 'list_collections', 'list_discounts', 'refund_payment', 'stop_discount']
 const READER_TOOLS = ['get_order', 'get_product', 'list_orders', 'list_products']
 
-let shop, server, folder, settings, reader, shopkeeper, piece
+let shop, server, folder, settings, reader, shopkeeper, owner, piece
 
 /** A made-up phone photo: on its side, in wide colours, with a place, a camera and a note. */
 async function phonePhoto(type = 'jpeg') {
@@ -33,9 +36,10 @@ before(async () => {
   server = await startServer(settings)
   reader = await server.client('reader')
   shopkeeper = await server.client('shopkeeper')
+  owner = await server.client('owner')
 })
 after(async () => {
-  await Promise.all([reader?.close(), shopkeeper?.close()])
+  await Promise.all([reader?.close(), shopkeeper?.close(), owner?.close()])
   stopAll()
   await shop?.stop()
   if (folder) await rm(folder, { recursive: true })
@@ -137,6 +141,8 @@ test('a role neither sees nor can call the tools of another role', async () => {
   const names = async client => (await client.listTools()).tools.map(tool => tool.name).sort()
   assert.deepEqual(await names(reader), READER_TOOLS)
   assert.deepEqual(await names(shopkeeper), [...READER_TOOLS, ...SHOPKEEPER_TOOLS].sort())
+  assert.deepEqual(await names(owner), [...READER_TOOLS, ...SHOPKEEPER_TOOLS, ...OWNER_TOOLS].sort())
+  for (const name of OWNER_TOOLS) for (const client of [reader, shopkeeper]) assert.match((await client.use(name)).error, /Unknown tool/, name)
   const args = { create_product: newPiece('By the reader'), change_price: { id: piece.id, price: 1 }, set_stock: { id: piece.id, quantity: 9 }, publish_product: { id: piece.id, title: 'Made-up hat', price: 120 }, change_texts: { id: piece.id, title: 'x' }, take_offline: { id: piece.id } }
   for (const name of SHOPKEEPER_TOOLS) assert.match((await reader.use(name, args[name])).error, /Unknown tool/)
   assert.equal((await server.upload(await phonePhoto(), TOKENS.reader)).status, 404)
@@ -311,6 +317,214 @@ test('orders are shown without the buyer', async () => {
   for (const answer of [list, one, bare]) for (const detail of [MADE_UP_BUYER.email, ...Object.values(MADE_UP_BUYER.address).filter(value => value.length > 2), 'customer', 'address']) assert.ok(!JSON.stringify(answer).includes(detail), detail)
 })
 
+/** A paid order of the made-up buyer: 24 for two items. */
+async function newOrder() {
+  const { regions: [region] } = await shop.admin('GET', 'regions')
+  const { sales_channels: [channel] } = await shop.admin('GET', 'sales-channels')
+  const { draft_order } = await shop.admin('POST', 'draft-orders', { email: MADE_UP_BUYER.email, region_id: region.id, sales_channel_id: channel.id, shipping_address: MADE_UP_BUYER.address, billing_address: MADE_UP_BUYER.address, items: [{ title: 'Made-up item', quantity: 2, unit_price: 12 }], shipping_methods: [] })
+  await shop.admin('POST', `draft-orders/${draft_order.id}/convert-to-order`)
+  const { payment_collection } = await shop.admin('POST', 'payment-collections', { order_id: draft_order.id, amount: 24 })
+  await shop.admin('POST', `payment-collections/${payment_collection.id}/mark-as-paid`, { order_id: draft_order.id })
+  return draft_order.id
+}
+const readOrder = async id => (await owner.use('get_order', { id })).order
+const refunded = order => order.payment_collections[0].payments[0].refunds.reduce((sum, { amount }) => sum + amount, 0)
+
+test('only the owner gets the buyer\'s details', async () => {
+  const id = await newOrder()
+  const { email, shipping_address, payment_collections: [{ payments: [payment] }] } = await readOrder(id)
+  assert.equal(email, MADE_UP_BUYER.email)
+  assert.deepEqual(Object.fromEntries(Object.keys(MADE_UP_BUYER.address).map(key => [key, shipping_address[key]])), MADE_UP_BUYER.address)
+  assert.deepEqual([payment.amount, payment.captures[0].amount, payment.refunds], [24, 24, []])
+  for (const client of [reader, shopkeeper]) for (const answer of [await client.use('get_order', { id }), await client.use('list_orders')]) {
+    assert.ok(!answer.error)
+    for (const detail of [MADE_UP_BUYER.email, ...Object.values(MADE_UP_BUYER.address).filter(value => value.length > 2), 'address', 'email']) assert.ok(!JSON.stringify(answer).includes(detail), detail)
+  }
+})
+
+test('a payment is refunded, in part and then the rest; Medusa refuses more than was paid', async () => {
+  const order = await newOrder()
+  const { payment_collections: [{ payments: [{ id }] }] } = await readOrder(order)
+  assert.match((await owner.use('refund_payment', { id, amount: 24.01 })).error, /more than the captured amount/)
+  assert.match((await owner.use('refund_payment', { id })).error, /amount/)
+  assert.equal(refunded(await readOrder(order)), 0)
+  const { payment } = await owner.use('refund_payment', { id, amount: 4.5, note: 'Made-up scratch' })
+  assert.deepEqual(payment.refunds.map(one => [one.amount, one.note]), [[4.5, 'Made-up scratch']])
+  assert.match((await owner.use('refund_payment', { id, amount: 20 })).error, /more than the captured amount/)
+  await owner.use('refund_payment', { id, amount: 19.5 })
+  assert.equal(refunded(await readOrder(order)), 24)
+})
+
+test('an order is cancelled and refunded; Medusa refuses it once it is sent', async () => {
+  const id = await newOrder()
+  assert.equal((await owner.use('cancel_order', { id })).order.status, 'canceled')
+  assert.equal(refunded(await readOrder(id)), 24)
+  assert.match((await owner.use('cancel_order', { id })).error, /canceled/i)
+
+  const sent = await newOrder()
+  const { stock_locations: [location] } = await shop.admin('GET', 'stock-locations')
+  const { shipping_profiles: [profile] } = await shop.admin('GET', 'shipping-profiles')
+  await shop.admin('POST', `stock-locations/${location.id}/fulfillment-providers`, { add: ['manual_manual'] })
+  const { stock_location } = await shop.admin('POST', `stock-locations/${location.id}/fulfillment-sets?fields=fulfillment_sets.id`, { name: 'Made-up delivery', type: 'shipping' })
+  const { fulfillment_set } = await shop.admin('POST', `fulfillment-sets/${stock_location.fulfillment_sets[0].id}/service-zones`, { name: 'France', geo_zones: [{ type: 'country', country_code: 'fr' }] })
+  const { shipping_option } = await shop.admin('POST', 'shipping-options', { name: 'By hand', price_type: 'flat', provider_id: 'manual_manual', service_zone_id: fulfillment_set.service_zones[0].id, shipping_profile_id: profile.id, type: { label: 'x', code: 'x', description: 'x' }, prices: [{ currency_code: 'eur', amount: 5 }] })
+  const { order: { items: [item] } } = await shop.admin('GET', `orders/${sent}`)
+  await shop.admin('POST', `orders/${sent}/fulfillments`, { items: [{ id: item.id, quantity: 2 }], location_id: location.id, shipping_option_id: shipping_option.id })
+  assert.match((await owner.use('cancel_order', { id: sent })).error, /fulfillments must be canceled/)
+  assert.deepEqual([(await readOrder(sent)).status, refunded(await readOrder(sent))], ['pending', 0])
+})
+
+test('a change whose answer is lost, cut or not JSON is sent once, and is not a success', async () => {
+  let answer
+  const sent = []
+  const madeUp = createServer((incoming, outgoing) => { sent.push(incoming.url.split('?')[0]); answer(outgoing) }).listen(0, '127.0.0.1')
+  await once(madeUp, 'listening')
+  const broken = await startServer({ ...settings, MEDUSA_URL: `http://127.0.0.1:${madeUp.address().port}` })
+  const client = await broken.client('owner')
+  for (answer of [out => out.destroy(), out => out.end('<html>Back soon</html>'), out => out.end('{"payment":{"id":'), out => out.writeHead(502).end('Bad gateway')]) {
+    sent.length = 0
+    assert.match((await client.use('refund_payment', { id: 'pay_1', amount: 5 })).error, /No clear answer.*may have been done/)
+    assert.match((await client.use('cancel_order', { id: 'order_1' })).error, /No clear answer.*may have been done/)
+    assert.deepEqual(sent, ['/admin/payments/pay_1/refund', '/admin/orders/order_1/cancel'])
+    const { error } = await client.use('list_orders')
+    assert.match(error, /No clear answer/)
+    assert.doesNotMatch(error, /may have been done/)
+    assert.ok((await client.use('take_offline', { id: 'prod_1' })).error)
+  }
+  await client.close()
+  await broken.stop()
+  madeUp.close()
+})
+
+test('a redirect is an error, not a success', async () => {
+  const sent = []
+  const madeUp = createServer((incoming, outgoing) => {
+    sent.push(incoming.method)
+    if (incoming.url.startsWith('/moved')) outgoing.end('{}')
+    else outgoing.writeHead(302, { location: '/moved' }).end()
+  }).listen(0, '127.0.0.1')
+  await once(madeUp, 'listening')
+  const moved = await startServer({ ...settings, MEDUSA_URL: `http://127.0.0.1:${madeUp.address().port}` })
+  const client = await moved.client('owner')
+  for (const [name, args] of [['refund_payment', { id: 'pay_1', amount: 5 }], ['take_offline', { id: 'prod_1' }]]) assert.match((await client.use(name, args)).error, /check MEDUSA_URL/, name)
+  assert.deepEqual(sent, ['POST', 'POST'])
+  await client.close()
+  await moved.stop()
+  madeUp.close()
+})
+
+const discount = (code, application_method, more) => ({ code, type: 'standard', status: 'active', is_tax_inclusive: true, application_method, ...more })
+
+test('discounts: created, listed and stopped', async () => {
+  const some = discount('MADEUP', { type: 'percentage', value: 10, target_type: 'items', allocation: 'across', target_rules: [{ attribute: 'items.product.id', operator: 'in', values: [piece.id] }] },
+    { campaign: { name: 'MADEUP', campaign_identifier: 'MADEUP', starts_at: '2030-01-01T00:00:00Z', ends_at: '2030-02-01T00:00:00Z', budget: { type: 'usage', limit: 5 } } })
+  const { status, ...draft } = some
+  assert.match((await owner.use('create_discount', draft)).error, /status/)
+  assert.match((await owner.use('create_discount', discount('BIG', { type: 'percentage', value: 101, target_type: 'order' }))).error, /between 0 and 100/)
+  assert.ok((await owner.use('create_discount', discount('X', { type: 'percentage', value: 1, target_type: 'order', more: 1 }))).error, 'an unknown field inside')
+
+  const { promotion } = await owner.use('create_discount', some)
+  assert.deepEqual([promotion.status, promotion.application_method.value, promotion.application_method.target_rules[0].values[0].value], ['active', 10, piece.id])
+  assert.deepEqual([promotion.campaign.starts_at, promotion.campaign.ends_at, promotion.campaign.budget.limit], ['2030-01-01T00:00:00.000Z', '2030-02-01T00:00:00.000Z', 5])
+  assert.match((await owner.use('create_discount', some)).error, /already exists/)
+  assert.equal((await owner.use('stop_discount', { id: promotion.id, status: 'inactive' })).promotion.status, 'inactive')
+  assert.deepEqual((await owner.use('list_discounts', { q: 'MADEUP' })).promotions.map(one => [one.code, one.status]), [['MADEUP', 'inactive']])
+})
+
+
+test('an amount comes off a cart as the shop shows it, on everything or on the chosen product', async () => {
+  const { regions: [region] } = await shop.admin('GET', 'regions')
+  await shop.admin('POST', 'tax-regions', { country_code: 'fr', provider_id: 'tp_system', default_tax_rate: { name: 'VAT', code: 'vat', rate: 20 } })
+  const { price_preferences } = await shop.admin('GET', 'price-preferences?attribute=currency_code&value=eur')
+  if (price_preferences[0]) await shop.admin('POST', `price-preferences/${price_preferences[0].id}`, { is_tax_inclusive: true })
+  else await shop.admin('POST', 'price-preferences', { attribute: 'currency_code', value: 'eur', is_tax_inclusive: true })
+  const { api_key } = await shop.admin('POST', 'api-keys', { title: 'Made-up store', type: 'publishable' })
+  const { sales_channels: [channel] } = await shop.admin('GET', 'sales-channels')
+  const { stock_locations: [location] } = await shop.admin('GET', 'stock-locations')
+  await shop.admin('POST', `stock-locations/${location.id}/sales-channels`, { add: [channel.id] })
+  await shop.admin('POST', `api-keys/${api_key.id}/sales-channels`, { add: [channel.id] })
+  const store = async (path, body) => (await fetch(`${shop.url}/store/${path}`, { method: 'POST', headers: { 'x-publishable-api-key': api_key.token, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+  const made = async title => {
+    const { id } = await shopkeeper.use('create_product', newPiece(title, { price: 60 }))
+    await shopkeeper.use('publish_product', { id, title, price: 60 })
+    return { id, title, variant_id: (await readPiece(id)).variants[0].id }
+  }
+  const [one, other] = [await made('Made-up glove'), await made('Made-up sock')]
+  const { promotion: ten } = await owner.use('create_discount', discount('TEN', { type: 'fixed', value: 10, currency_code: 'eur', target_type: 'order' }))
+  await owner.use('create_discount', discount('HALF', { type: 'percentage', value: 50, target_type: 'items', allocation: 'across', target_rules: [{ attribute: 'items.product.id', operator: 'in', values: [one.id] }] }))
+  const total = async (code, ...items) => (await store('carts', { region_id: region.id, shipping_address: { country_code: 'fr' }, items: items.map(({ variant_id }) => ({ variant_id, quantity: 1 })), promo_codes: code ? [code] : [] })).cart.total
+  assert.equal(await total('TEN', one, other), 110)
+  assert.equal(await total('HALF', one, other), 90)
+  assert.equal(await total('HALF', other), 60)
+  const { promotion: auto } = await owner.use('create_discount', discount('AUTO', { type: 'percentage', value: 10, target_type: 'order' }, { is_automatic: true }))
+  assert.equal(await total(undefined, one, other), 108)
+  await owner.use('stop_discount', { id: auto.id, status: 'inactive' })
+  await owner.use('stop_discount', { id: ten.id, status: 'inactive' })
+  assert.equal(await total('TEN', one, other), 120)
+})
+
+test('photos are added, removed and put in order', async () => {
+  const change = photos => owner.use('change_photos', { id: piece.id, photos })
+  const readImages = async () => (await shop.admin('GET', `products/${piece.id}?fields=images.id,images.url`)).product.images
+  const [{ id: first, url }] = await readImages()
+  const { photos: [added, kept] } = await change(['phone.jpg', url])
+  assert.equal(kept, url)
+  let product = await readPiece(piece.id)
+  assert.deepEqual([product.thumbnail, product.images.map(one => one.url)], [added, [added, url]])
+  assert.equal((await fetch(added)).status, 200)
+  await change([url, added])
+  product = await readPiece(piece.id)
+  assert.deepEqual([product.thumbnail, product.images.map(one => one.url), (await readImages())[0].id], [url, [url, added], first])
+  const files = await readdir(shop.uploads)
+  for (const wrong of [[], ['missing.jpg'], [url, 'https://elsewhere.example/x.jpg'], ['phone.jpg', '../phone.jpg']]) assert.ok((await change(wrong)).error, wrong.join())
+  assert.deepEqual(await readdir(shop.uploads), files)
+  await change([added])
+  assert.deepEqual((await readPiece(piece.id)).images.map(one => one.url), [added])
+})
+
+test('collections and categories: created, filled and emptied', async () => {
+  const inside = async () => {
+    const { product } = await shop.admin('GET', `products/${piece.id}?fields=collection.title,categories.name`)
+    return [product.collection?.title, product.categories.map(one => one.name)]
+  }
+  const { collection } = await owner.use('create_collection', { title: 'Made-up winter' })
+  const { product_category: parent } = await owner.use('create_category', { name: 'Made-up clothes', is_active: true })
+  const { product_category: child } = await owner.use('create_category', { name: 'Made-up hats', parent_category_id: parent.id })
+  assert.deepEqual([parent.is_active, child.is_active, child.parent_category_id], [true, false, parent.id])
+  await owner.use('change_collection_products', { id: collection.id, add: [piece.id] })
+  await owner.use('change_category_products', { id: child.id, add: [piece.id] })
+  assert.deepEqual(await inside(), ['Made-up winter', ['Made-up hats']])
+  assert.deepEqual((await owner.use('list_collections')).collections.map(one => one.title), ['Made-up winter'])
+  assert.deepEqual((await owner.use('list_categories')).product_categories.map(one => one.name).sort(), ['Made-up clothes', 'Made-up hats'])
+  await owner.use('change_collection_products', { id: collection.id, remove: [piece.id] })
+  await owner.use('change_category_products', { id: child.id, remove: [piece.id] })
+  assert.deepEqual(await inside(), [undefined, []])
+})
+
+test('the new tools: the mark, the IDs, unknown fields and the rules of an extension', async () => {
+  const { tools } = await owner.listTools()
+  assert.deepEqual(tools.filter(tool => tool._meta?.['anthropic/requiresUserInteraction']).map(tool => tool.name).sort(), ['cancel_order', 'create_discount', 'publish_product', 'refund_payment', 'stop_discount'])
+  const id = 'x_1'
+  const right = {
+    cancel_order: { id }, refund_payment: { id, amount: 1 }, stop_discount: { id, status: 'inactive' }, create_discount: discount('x', { type: 'percentage', value: 1, target_type: 'order' }), change_photos: { id, photos: ['phone.jpg'] },
+    create_collection: { title: 'x' }, create_category: { name: 'x', parent_category_id: id }, change_collection_products: { id, add: [id], remove: [id] }, change_category_products: { id, add: [id], remove: [id] }, list_collections: {}, list_categories: {}, list_discounts: {},
+  }
+  assert.deepEqual(Object.keys(right).sort(), OWNER_TOOLS)
+  const file = join(folder, 'closed.mjs')
+  await writeFile(file, `export default ({ rule }) => { for (const name of ${JSON.stringify(OWNER_TOOLS)}) rule(name, () => { throw new Error('Closed by a rule') }) }`)
+  const extended = await startServer({ ...settings, EXTENSION: file })
+  const client = await extended.client('owner')
+  for (const [name, args] of Object.entries(right)) {
+    assert.match((await client.use(name, args)).error, /Closed by a rule/, name)
+    assert.match((await owner.use(name, { ...args, more: 1 })).error, /Unrecognized key/, name)
+    for (const bad of ['../orders', 'a/b', 'x?fields=*', '']) for (const field of ['id', 'parent_category_id', 'add', 'remove']) {
+      if (args[field]) assert.match((await owner.use(name, { ...args, [field]: Array.isArray(args[field]) ? [bad] : bad })).error, /valid ID|match pattern/, `${name} ${field}`)
+    }
+  }
+  await client.close()
+  await extended.stop()
+})
+
 test('the limit of calls is per token, and counts uploads', async () => {
   const limited = await startServer({ ...settings, CALLS_PER_MINUTE: 3 })
   const [a, b] = [await limited.client('shopkeeper'), await limited.client('reader')]
@@ -338,18 +552,18 @@ test('an extension file adds a tool and refuses a product by its own rule', asyn
 
 test('stdio works, with the one role of the settings', async () => {
   const stdio = { ...settings, MCP_TRANSPORT: 'http' } // a variable FastMCP reads: it must not open a port
-  for (const [role, names] of [['reader', READER_TOOLS], ['shopkeeper', [...READER_TOOLS, ...SHOPKEEPER_TOOLS].sort()]]) {
+  for (const [role, names] of [['reader', READER_TOOLS], ['shopkeeper', [...READER_TOOLS, ...SHOPKEEPER_TOOLS].sort()], ['owner', [...READER_TOOLS, ...SHOPKEEPER_TOOLS, ...OWNER_TOOLS].sort()]]) {
     const client = await startStdio({ ...stdio, MCP_ROLE: role })
     assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), names)
     assert.equal((await client.use('get_product', { id: piece.id })).product.id, piece.id)
-    assert.equal(!(await client.use('set_stock', { id: piece.id, quantity: 1 })).error, role === 'shopkeeper')
+    assert.equal(!(await client.use('set_stock', { id: piece.id, quantity: 1 })).error, role !== 'reader')
     await client.close()
   }
   await assert.rejects(startStdio(stdio), 'no role')
 })
 
 test('wrong settings stop the server at the start', async () => {
-  for (const wrong of [{ MEDUSA_URL: 'nowhere' }, { MEDUSA_API_KEY: '' }, { CALLS_PER_MINUTE: 'many' }, { READER_TOKEN: 'short' }, { READER_TOKEN: TOKENS.shopkeeper }, { READER_TOKEN: '', SHOPKEEPER_TOKEN: '' }, { PHOTO_DIR: '/no/such/folder' }]) {
+  for (const wrong of [{ MEDUSA_URL: 'nowhere' }, { MEDUSA_API_KEY: '' }, { CALLS_PER_MINUTE: 'many' }, { READER_TOKEN: 'short' }, { READER_TOKEN: TOKENS.shopkeeper }, { OWNER_TOKEN: TOKENS.shopkeeper }, { READER_TOKEN: '', SHOPKEEPER_TOKEN: '', OWNER_TOKEN: '' }, { PHOTO_DIR: '/no/such/folder' }]) {
     await assert.rejects(startServer({ ...settings, ...wrong }), JSON.stringify(wrong))
   }
 })
