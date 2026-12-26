@@ -16,7 +16,7 @@ const PAGE = { limit: { type: 'integer', minimum: 0 }, offset: { type: 'integer'
 const ORDER = 'id,display_id,created_at,status,payment_status,fulfillment_status,currency_code,total' // nothing about the buyer
 const ORDER_ITEMS = `${ORDER},items.title,items.quantity,items.unit_price`
 const PARCEL = `email,${['first_name', 'last_name', 'company', 'address_1', 'address_2', 'postal_code', 'city', 'province', 'country_code', 'phone'].map(field => `shipping_address.${field}`)}`
-const DELIVERY = 'id,name,price_type,prices.id,prices.amount,prices.currency_code,prices.price_rules.attribute,prices.price_rules.operator,prices.price_rules.value'
+const DELIVERY = 'id,name,service_zone.name,price_type,prices.id,prices.amount,prices.currency_code,prices.price_rules.attribute,prices.price_rules.operator,prices.price_rules.value'
 const DISCOUNT = 'id,code,is_automatic,status,limit,used,application_method.type,application_method.value,application_method.currency_code,application_method.target_type,application_method.target_rules.attribute,application_method.target_rules.values.value,campaign.starts_at,campaign.ends_at'
 
 export const operations = {
@@ -54,8 +54,9 @@ export function createMedusaServer(settings) {
       body: isForm ? body : body && JSON.stringify(body),
       signal: AbortSignal.timeout(60_000),
     })
-    const answer = await response.json().catch(() => ({}))
-    if (!response.ok) throw Object.assign(new Error(`Medusa answered ${response.status}: ${answer.message ?? response.statusText}`), { status: response.status })
+    const answer = await response.json().catch(() => null) // null: not JSON, or cut
+    if (!response.ok) throw Object.assign(new Error(`Medusa answered ${response.status}: ${answer?.message ?? response.statusText}`), { status: response.status })
+    if (!answer) throw new Error(`The answer to ${method} ${path.join('/')} cannot be read`) // without a status: it is not a refusal
     return answer
   }
 

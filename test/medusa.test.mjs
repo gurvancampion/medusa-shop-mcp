@@ -351,6 +351,7 @@ test('delivery prices: one flat price changes, the others stay; a calculated pri
   const picture = option => Object.fromEntries(option.prices.map(price => [price.id, [price.currency_code, price.amount, price.price_rules]]))
   const before = await read()
   assert.deepEqual([before['By hand'].price_type, before['By carrier'].price_type], ['flat', 'calculated'])
+  assert.equal(before['By hand'].service_zone.name, 'France')
   const expected = picture(before['By hand'])
   assert.equal(Object.keys(expected).length, 4)
 
@@ -419,6 +420,25 @@ test('a refund or a cancellation whose answer is lost is sent once, and says to 
   await client.close()
   await lossy.stop()
   between.close()
+})
+
+test('a 200 that is not JSON, or is cut, is not a success', async () => {
+  let body
+  const order = { display_id: 1, payment_collections: [{ payments: [{ id: 'pay_1', captures: [{ amount: 5 }], refunds: [] }] }] }
+  const madeUp = createServer((incoming, outgoing) => outgoing.end(incoming.method === 'GET' ? JSON.stringify({ order }) : body)).listen(0, '127.0.0.1')
+  await once(madeUp, 'listening')
+  const broken = await startServer({ ...settings, MEDUSA_URL: `http://127.0.0.1:${madeUp.address().port}` })
+  const client = await broken.client('owner')
+  for (body of ['<html>Back soon</html>', '{"payment":{"id":']) {
+    assert.match((await client.use('refund_order', { id: 'order_1', number: 1, amount: 5, reason: 'x' })).error, /No clear answer from Medusa/)
+    assert.match((await client.use('cancel_order', { id: 'order_1', number: 1, refund: 5 })).error, /No clear answer from Medusa/)
+    const { error } = await client.use('take_offline', { id: 'prod_1' })
+    assert.match(error, /cannot be read/)
+    assert.doesNotMatch(error, /No clear answer/)
+  }
+  await client.close()
+  await broken.stop()
+  madeUp.close()
 })
 
 test('an order is sent once, with its tracking, and can no longer be cancelled', async () => {
