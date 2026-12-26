@@ -1,7 +1,7 @@
 // The Medusa layer: the operations to show, and written tools for what takes several calls.
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
-import { createServer, id, segment } from './general.mjs'
+import { createServer, ID, id, segment } from './general.mjs'
 import { readPhoto, savePhoto } from './photos.mjs'
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
@@ -11,20 +11,46 @@ const OWNER = ['owner']
 
 const PRICES = 'variants.id,variants.title,variants.prices.id,variants.prices.amount,variants.prices.currency_code,variants.prices.min_quantity,variants.prices.max_quantity,variants.prices.price_rules.attribute,variants.prices.price_rules.value'
 const STOCK = 'variants.id,variants.title,variants.inventory_items.inventory.id,variants.inventory_items.inventory.location_levels.location_id,variants.inventory_items.inventory.location_levels.stocked_quantity,variants.inventory_items.inventory.location_levels.reserved_quantity'
+const IDS = { items: { type: 'string', pattern: ID.source } }
 const TEXTS = 'id,title,subtitle,description,status'
 const PAGE = { limit: { type: 'integer', minimum: 0 }, offset: { type: 'integer', minimum: 0 } }
 const ORDER = 'id,display_id,created_at,status,payment_status,fulfillment_status,currency_code,total' // nothing about the buyer
 const ORDER_ITEMS = `${ORDER},items.title,items.quantity,items.unit_price`
-const PARCEL = `email,${['first_name', 'last_name', 'company', 'address_1', 'address_2', 'postal_code', 'city', 'province', 'country_code', 'phone'].map(field => `shipping_address.${field}`)}`
-const DELIVERY = 'id,name,service_zone.name,price_type,prices.id,prices.amount,prices.currency_code,prices.price_rules.attribute,prices.price_rules.operator,prices.price_rules.value'
-const DISCOUNT = 'id,code,is_automatic,status,limit,used,application_method.type,application_method.value,application_method.currency_code,application_method.target_type,application_method.target_rules.attribute,application_method.target_rules.values.value,campaign.starts_at,campaign.ends_at'
+const BUYER = `email,${['first_name', 'last_name', 'company', 'address_1', 'address_2', 'postal_code', 'city', 'province', 'country_code', 'phone'].map(field => `shipping_address.${field}`)}`
+const PAYMENTS = 'payment_collections.payments.id,payment_collections.payments.amount,payment_collections.payments.captures.amount,payment_collections.payments.refunds.amount'
+const DISCOUNT = 'id,code,is_automatic,is_tax_inclusive,status,application_method.type,application_method.value,application_method.currency_code,application_method.target_type,application_method.target_rules.attribute,application_method.target_rules.values.value,campaign.starts_at,campaign.ends_at,campaign.budget.limit,campaign.budget.used'
+const PRODUCTS = { only: ['add', 'remove'], limits: { add: IDS, remove: IDS } }
 
+// `missing`: fields that Medusa takes and its OpenAPI file forgets. scripts/openapi.mjs adds them to our excerpt.
 export const operations = {
   GetProducts: { name: 'list_products', roles: EVERYONE, description: 'Search products by text or status.', only: ['q', 'status', 'limit', 'offset'], limits: PAGE, query: { fields: 'id,title,status,thumbnail' } },
   GetProductsId: { name: 'get_product', roles: EVERYONE, description: 'One product: texts, photos, variants, prices and stock.', only: [], query: { fields: `${TEXTS},thumbnail,images.url,${PRICES},${STOCK}` } },
   PostProductsId: { name: 'change_texts', roles: SHOPKEEPER, description: 'Change the title, subtitle or description of a product.', only: ['title', 'subtitle', 'description'], limits: { title: { pattern: '\\S' } }, query: { fields: TEXTS } },
   GetOrders: { name: 'list_orders', roles: EVERYONE, description: 'The latest orders, without the buyers\' details.', only: ['limit', 'offset'], limits: PAGE, query: { fields: ORDER, order: '-created_at' } },
-  GetOrdersId: { name: 'get_order', roles: EVERYONE, description: 'One order and its items. Only the owner also gets the buyer\'s details, to send the parcel.', only: [], query: { fields: ORDER_ITEMS }, queryOf: { owner: { fields: `${ORDER_ITEMS},${PARCEL},shipping_methods.name` } } },
+  GetOrdersId: { name: 'get_order', roles: EVERYONE, description: 'One order and its items. Only the owner also gets the buyer\'s details and the payments.', only: [], query: { fields: ORDER_ITEMS }, queryOf: { owner: { fields: `${ORDER_ITEMS},${BUYER},${PAYMENTS}` } } },
+  PostOrdersIdCancel: { name: 'cancel_order', roles: OWNER, ask: true, description: 'Cancel an order that was not sent. Medusa also refunds what was paid. Before you call, say in plain words which order it is (its number and what was bought) and how much goes back to the buyer.', only: [], query: { fields: ORDER } },
+  PostPaymentsIdRefund: { name: 'refund_payment', roles: OWNER, ask: true, description: 'Refund all or part of a payment of an order: get_order gives its ID. Before you call, say in plain words which order it is (its number and what was bought), how much goes back to the buyer, and why.', only: ['amount', 'note'], required: ['amount'], limits: { amount: { description: 'In major units, in the currency of the order' }, note: { description: 'The reason' } }, query: { fields: 'id,amount,currency_code,captures.amount,refunds.amount,refunds.note' } },
+  GetPromotions: { name: 'list_discounts', roles: OWNER, description: 'The discounts.', only: ['q', 'limit', 'offset'], limits: PAGE, query: { fields: DISCOUNT } },
+  PostPromotions: {
+    name: 'create_discount', roles: OWNER, ask: true,
+    description: 'Create a discount. Before you call, say in plain words the code or that it is automatic, how much it takes off, on what, from when to when and how many times.',
+    only: ['code', 'is_automatic', 'type', 'status', 'is_tax_inclusive', 'application_method', 'campaign'], required: ['status', 'is_tax_inclusive'],
+    limits: {
+      code: { description: 'What the buyer types. An automatic discount has one too, as its name' },
+      type: { enum: ['standard'] },
+      application_method: { description: 'On everything: { type, value, target_type: "order" }. On some products: { type, value, target_type: "items", allocation: "across", target_rules: [{ attribute: "items.product.id", operator: "in", values: [their IDs] }] }. `value` is a percentage, or with type "fixed" an amount in major units, taken once off the order, with its currency_code' },
+      campaign: { description: 'Only for dates or a limit of uses: { name, campaign_identifier, starts_at, ends_at, budget: { type: "usage", limit } }. Use the code as the name and the identifier' },
+    },
+    missing: { status: { type: 'string', enum: ['active', 'draft'], description: 'A draft cannot be used' }, is_tax_inclusive: { type: 'boolean', description: 'For an amount: true when the shop\'s prices include tax. If false, Medusa takes the tax off on top of the amount' } },
+    query: { fields: DISCOUNT },
+  },
+  PostPromotionsId: { name: 'stop_discount', roles: OWNER, ask: true, description: 'Stop a discount: it cannot be used any more. Before you call, say in plain words which discount it is: its code and what it takes off.', only: ['status'], required: ['status'], missing: { status: { type: 'string', enum: ['inactive'] } }, query: { fields: DISCOUNT } },
+  GetCollections: { name: 'list_collections', roles: OWNER, description: 'The collections. A product is in one at most.', only: ['q', 'limit', 'offset'], limits: PAGE, query: { fields: 'id,title' } },
+  PostCollections: { name: 'create_collection', roles: OWNER, description: 'Create a collection.', only: ['title'], query: { fields: 'id,title' } },
+  PostCollectionsIdProducts: { name: 'change_collection_products', roles: OWNER, description: 'Put products in a collection, or take them out.', ...PRODUCTS, query: { fields: 'id,title' } },
+  GetProductCategories: { name: 'list_categories', roles: OWNER, description: 'The categories. A product can be in several.', only: ['q', 'limit', 'offset'], limits: PAGE, query: { fields: 'id,name,is_active,parent_category_id' } },
+  PostProductCategories: { name: 'create_category', roles: OWNER, description: 'Create a category.', only: ['name', 'is_active', 'parent_category_id'], limits: { is_active: { description: 'true to show it in the shop. Without it, it is hidden' }, parent_category_id: { pattern: ID.source } }, query: { fields: 'id,name,is_active,parent_category_id' } },
+  PostProductCategoriesIdProducts: { name: 'change_category_products', roles: OWNER, description: 'Put products in a category, or take them out.', ...PRODUCTS, query: { fields: 'id,name' } },
 }
 
 export function createMedusaServer(settings) {
@@ -55,8 +81,8 @@ export function createMedusaServer(settings) {
       signal: AbortSignal.timeout(60_000),
     })
     const answer = await response.json().catch(() => null) // null: not JSON, or cut
-    if (!response.ok) throw Object.assign(new Error(`Medusa answered ${response.status}: ${answer?.message ?? response.statusText}`), { status: response.status })
-    if (!answer) throw new Error(`The answer to ${method} ${path.join('/')} cannot be read`) // without a status: it is not a refusal
+    if (!response.ok) throw new Error(`Medusa answered ${response.status}: ${answer?.message ?? response.statusText}`)
+    if (!answer) throw new Error(`The answer to ${method} ${path.join('/')} cannot be read`)
     return answer
   }
 
@@ -89,13 +115,12 @@ export function createMedusaServer(settings) {
   }
 
   /** The base price has no rule (a region, a group) and no quantity. Prices of a sale list are not in a variant's prices. */
-  function basePrice({ prices }, code) {
-    const found = prices.filter(price => {
-      const rules = price.rules ?? price.price_rules // asked for `price_rules`, Medusa answers `rules` for a variant
-      if (!rules) throw new Error('Medusa did not say which prices have rules')
-      return price.currency_code === code && !Object.keys(rules).length && price.min_quantity == null && price.max_quantity == null
+  function basePrice(variant, code) {
+    const found = variant.prices.filter(price => {
+      if (!price.rules) throw new Error('Medusa did not say which prices have rules') // it is asked for `price_rules` and answers `rules`
+      return price.currency_code === code && !Object.keys(price.rules).length && price.min_quantity == null && price.max_quantity == null
     })
-    if (found.length > 1) throw new Error(`There are several base prices in ${code}: correct it in Medusa`)
+    if (found.length > 1) throw new Error(`This variant has several base prices in ${code}: correct it in Medusa`)
     return found[0]
   }
 
@@ -109,42 +134,18 @@ export function createMedusaServer(settings) {
     for (const file of files) await api('DELETE', ['uploads', file.id]).catch(console.error)
   }
 
-  /** What was paid and not refunded yet. Rounded: 0.3 - 0.1 is not 0.2 for a computer. */
-  const left = payments => {
-    const sum = list => list.reduce((total, { amount }) => total + amount, 0)
-    return Number(payments.reduce((total, { captures, refunds }) => total + sum(captures) - sum(refunds), 0).toFixed(3))
-  }
-  async function readOrder(id, number, fields) {
-    const { order } = await api('GET', ['orders', id], { query: { fields: `display_id,${fields}` } })
-    if (order.display_id !== number) throw new Error(`Nothing was done. This order is number ${order.display_id}: ask again with it`)
-    return order
-  }
-  async function readPayments(id, number) {
-    const { payment_collections } = await readOrder(id, number, 'payment_collections.payments.id,payment_collections.payments.captures.amount,payment_collections.payments.refunds.amount')
-    return (payment_collections ?? []).flatMap(one => one.payments ?? [])
-  }
-  /** A call that moves money. It is sent once: without a clear refusal, nobody knows if it was done. */
-  async function moveMoney(path, body) {
-    try { await api('POST', path, { body }) }
-    catch (error) {
-      if (error.status < 500) throw error
-      throw new Error(`No clear answer from Medusa, so this may have been done. Read the order with get_order before you try again (${error.message})`)
-    }
-  }
-
   const product_id = id('The product: prod_…')
   const variant_id = id('The variant: variant_…. Only needed when the product has several').optional()
-  const photoList = z.array(z.string().min(1)).min(1)
-  const photoNames = 'File names in the photo folder, or names given by the upload address. The main photo first'
   const price = z.number().positive().describe('In major units: 279.5 means 279.50')
   const quantity = z.number().int().min(0)
 
+  // Several requests: the photos are uploaded first, and the stock is set last.
   tool({
     name: 'create_product', roles: SHOPKEEPER, annotations: { destructiveHint: false },
     description: 'Create a product from photos, with one price and its stock. It is always a draft: nothing is published.',
     input: {
       title: z.string().regex(/\S/), subtitle: z.string().optional(), description: z.string().optional(), price, quantity: quantity.default(1),
-      photos: photoList.max(12).describe(photoNames),
+      photos: z.array(z.string().min(1)).min(1).max(12).describe('File names in the photo folder, or names given by the upload address. The main photo first'),
     },
   }, async ({ title, subtitle, description, price, quantity, photos }) => {
     const [code, location_id, channel, shipping_profile_id] = await Promise.all([currency(), stockLocation(), salesChannel(), shippingProfile()])
@@ -169,6 +170,7 @@ export function createMedusaServer(settings) {
     return { id: product.id, title, status: 'draft', price, currency: code, quantity, photos: files.length }
   })
 
+  // Several requests: Medusa deletes the prices that are not sent back, so they are read first.
   tool({
     name: 'change_price', roles: SHOPKEEPER,
     description: 'Change the base price, in the shop\'s currency. Other currencies, regional prices, quantity prices and sales stay.',
@@ -183,6 +185,7 @@ export function createMedusaServer(settings) {
     return { id, variant_id: variant.id, currency: code, before: base?.amount ?? null, after: price }
   })
 
+  // Several requests: the stock belongs to an inventory item and a location, which are read first.
   tool({
     name: 'set_stock', roles: SHOPKEEPER, description: 'Set how many are in stock.',
     input: { id: product_id, variant_id, quantity },
@@ -200,6 +203,7 @@ export function createMedusaServer(settings) {
     return { id, variant_id: variant.id, before: level?.stocked_quantity ?? 0, after: quantity, reserved_by_orders: reserved }
   })
 
+  // Several requests: Medusa publishes a product without a price, so it is read first.
   tool({
     name: 'publish_product', roles: SHOPKEEPER, ask: true,
     description: 'Put a draft on sale. A person is asked first, and sees the title and the price: give them as they are now.',
@@ -217,6 +221,7 @@ export function createMedusaServer(settings) {
     return { id, title, price, status: 'published' }
   })
 
+  // One request, but `change_texts` already uses this operation, and an operation makes one tool.
   tool({
     name: 'take_offline', roles: SHOPKEEPER, description: 'Take a product off sale. It becomes a draft again.',
     input: { id: product_id },
@@ -225,133 +230,11 @@ export function createMedusaServer(settings) {
     return { id, status: 'draft' }
   })
 
-  const order_id = id('The order: order_…')
-  const number = z.number().int().describe('The order\'s number, its display_id')
-
-  tool({
-    name: 'send_order', roles: OWNER, ask: true,
-    description: 'Mark all the items of an order as sent. The shop may then write to the buyer. Only for a delivery handled by hand.',
-    input: { id: order_id, number, tracking_number: z.string().min(1).optional(), tracking_link: z.url({ protocol: /^https?$/ }).optional() },
-  }, async ({ id, number, tracking_number = '', tracking_link = '' }) => {
-    const readParcels = async () => {
-      const order = await readOrder(id, number, 'items.id,items.quantity,items.requires_shipping,items.detail.fulfilled_quantity,shipping_methods.shipping_option_id,fulfillments.id,fulfillments.shipped_at,fulfillments.canceled_at')
-      return { ...order, parcels: order.fulfillments.filter(one => !one.shipped_at && !one.canceled_at) }
-    }
-    const order = await readParcels()
-    const option = order.shipping_methods[0]?.shipping_option_id
-    const { shipping_option } = option ? await api('GET', ['shipping-options', option], { query: { fields: 'provider_id' } }) : {}
-    if (!shipping_option?.provider_id?.startsWith('manual_')) throw new Error('Not sent: the delivery of this order is not one handled by hand. Send it in Medusa\'s admin, where the carrier\'s label is made')
-    const items = order.items.map(item => ({ ...item, quantity: item.quantity - item.detail.fulfilled_quantity })).filter(item => item.quantity > 0)
-    if (!items.length && !order.parcels.length) throw new Error('Not sent: this order has nothing left to send')
-    for (const shipped of [true, false]) { // Medusa wants what is shipped apart from what is not, such as a gift card
-      const group = items.filter(item => item.requires_shipping === shipped).map(({ id, quantity }) => ({ id, quantity }))
-      if (group.length) await api('POST', ['orders', id, 'fulfillments'], { body: { items: group } })
-    }
-    const labels = tracking_number || tracking_link ? [{ tracking_number, tracking_url: tracking_link, label_url: '' }] : []
-    // Read again: a parcel prepared before, in Medusa or by a call that stopped here, is sent too.
-    for (const parcel of (await readParcels()).parcels) await api('POST', ['orders', id, 'fulfillments', parcel.id, 'shipments'], { body: { items: [], labels } })
-    return { id, number, status: 'sent', tracking_number, tracking_link }
-  })
-
-  tool({
-    name: 'refund_order', roles: OWNER, ask: true, description: 'Refund all or part of what was paid for an order. The money goes back to the buyer.',
-    input: { id: order_id, number, amount: price.describe('In major units, in the order\'s currency'), reason: z.string().regex(/\S/) },
-  }, async ({ id, number, amount, reason }) => {
-    const payments = await readPayments(id, number)
-    if (!payments.length) throw new Error('Not refunded: nothing was paid for this order')
-    const payment = payments.find(one => left([one]) >= amount) ?? payments[0] // when none is enough, Medusa refuses
-    await moveMoney(['payments', payment.id, 'refund'], { amount, note: reason })
-    return { id, number, refunded: amount, reason }
-  })
-
-  tool({
-    name: 'cancel_order', roles: OWNER, ask: true, description: 'Cancel an order that was not sent. What was paid is refunded.',
-    input: { id: order_id, number, refund: z.number().min(0).describe('What the buyer gets back: what was paid and not refunded yet, 0 when nothing was paid') },
-  }, async ({ id, number, refund }) => {
-    const paid = left(await readPayments(id, number))
-    if (paid !== refund) throw new Error(`Not cancelled. The buyer gets back ${paid}: ask again with it`)
-    await moveMoney(['orders', id, 'cancel'])
-    return { id, number, status: 'canceled', refunded: refund }
-  })
-
-  const page = { limit: quantity.optional(), offset: quantity.optional() }
-
-  tool({
-    name: 'list_discounts', roles: OWNER, readOnly: true, description: 'The discounts, with their dates and uses.', input: page,
-  }, query => api('GET', ['promotions'], { query: { ...query, fields: DISCOUNT } }))
-
-  tool({
-    name: 'create_discount', roles: OWNER, ask: true,
-    description: 'Create a discount, active at once or from its start: a percentage or an amount, on everything or on some products.',
-    input: {
-      code: z.string().regex(/\S/).describe('What the buyer types. An automatic discount has one too, as its name'),
-      automatic: z.boolean().default(false).describe('Applied without typing the code'),
-      percentage: z.number().positive().max(100).optional(),
-      amount: price.optional().describe('Taken once off the order, in the shop\'s currency and major units, with tax if the shop\'s prices have it'),
-      products: z.array(z.strictObject({ id: product_id, title: z.string() })).min(1).optional().describe('Only these products. Without it, everything'),
-      starts_at: z.iso.datetime({ offset: true }).optional(), ends_at: z.iso.datetime({ offset: true }).optional(),
-      limit: z.number().int().positive().optional().describe('How many times it can be used in all. Not for an automatic discount'),
-    },
-  }, async ({ code, automatic, percentage, amount, products, starts_at, ends_at, limit }) => {
-    if ((percentage === undefined) === (amount === undefined)) throw new Error('Give a percentage or an amount, one of the two')
-    if (starts_at && ends_at && Date.parse(ends_at) <= Date.parse(starts_at)) throw new Error('Not created: the end is not after the start') // Medusa does not check it
-    for (const { id, title } of products ?? []) {
-      const { product } = await api('GET', ['products', id], { query: { fields: 'title' } })
-      if (product.title !== title) throw new Error(`Not created. The product ${id} is "${product.title}": ask again with this title`)
-    }
-    const method = { type: 'percentage', value: percentage }
-    let is_tax_inclusive
-    if (amount) {
-      Object.assign(method, { type: 'fixed', value: amount, currency_code: await currency() })
-      const { price_preferences } = await api('GET', ['price-preferences'], { query: { attribute: 'currency_code', value: method.currency_code } })
-      is_tax_inclusive = price_preferences[0]?.is_tax_inclusive // like the shop's prices: otherwise Medusa adds the tax to the amount
-    }
-    const { promotion } = await api('POST', ['promotions'], {
-      query: { fields: DISCOUNT },
-      body: {
-        code, is_automatic: automatic, type: 'standard', status: 'active', limit, is_tax_inclusive,
-        campaign: starts_at || ends_at ? { name: code, campaign_identifier: code, starts_at, ends_at } : undefined,
-        application_method: { ...method, allocation: 'across', target_type: products ? 'items' : 'order', target_rules: products && [{ attribute: 'items.product.id', operator: 'in', values: products.map(one => one.id) }] },
-      },
-    })
-    return promotion
-  })
-
-  tool({
-    name: 'stop_discount', roles: OWNER, ask: true, description: 'Stop a discount: it cannot be used any more.',
-    input: { id: id('The discount: promo_…'), code: z.string() },
-  }, async ({ id, code }) => {
-    const { promotion } = await api('GET', ['promotions', id], { query: { fields: 'code' } })
-    if (promotion.code !== code) throw new Error(`Not stopped. This discount is "${promotion.code}": ask again with it`)
-    await api('POST', ['promotions', id], { body: { status: 'inactive' } })
-    return { id, code, status: 'inactive' }
-  })
-
-  tool({
-    name: 'list_delivery_prices', roles: OWNER, readOnly: true, input: page,
-    description: 'The delivery options and their prices. "flat" is a fixed price, "calculated" is worked out by the carrier for each order.',
-  }, query => api('GET', ['shipping-options'], { query: { ...query, fields: DELIVERY } }))
-
-  tool({
-    name: 'change_delivery_price', roles: OWNER, ask: true,
-    description: 'Change the flat base price of a delivery option, in the shop\'s currency. Other currencies, regional prices and prices with conditions stay.',
-    input: { id: id('The delivery option: so_…'), name: z.string(), old_price: z.number().min(0), new_price: z.number().min(0) },
-  }, async ({ id, name, old_price, new_price }) => {
-    const code = await currency()
-    const { shipping_option } = await api('GET', ['shipping-options', id], { query: { fields: DELIVERY } })
-    if (shipping_option.price_type !== 'flat') throw new Error('Not changed: the carrier calculates this price')
-    const base = basePrice(shipping_option, code)
-    if (!base) throw new Error(`Not changed: this delivery option has no base price in ${code}`)
-    if (shipping_option.name !== name || base.amount !== old_price) throw new Error(`Not changed. The delivery option is "${shipping_option.name}" at ${base.amount} ${code}: ask again with these`)
-    // As for a variant, a price that is not sent back is deleted. With its currency, it would lose its conditions.
-    await api('POST', ['shipping-options', id], { body: { prices: shipping_option.prices.map(one => ({ id: one.id, amount: one === base ? new_price : one.amount })) } })
-    return { id, name, currency: code, before: old_price, after: new_price }
-  })
-
+  // Several requests: Medusa takes the addresses of photos already uploaded, and new ones are files.
   tool({
     name: 'change_photos', roles: OWNER,
-    description: 'Set the photos of a product, in this order. Give the address of each photo to keep, from get_product, and the name of each new one. The others are removed from the product.',
-    input: { id: product_id, photos: photoList.max(50).describe(`Addresses of its photos, or new ones. ${photoNames}`) },
+    description: 'Set the photos of a product, in this order. The others are removed from the product.',
+    input: { id: product_id, photos: z.array(z.string().min(1)).min(1).max(50).describe('For a photo to keep, its address from get_product. For a new one, its file name in the photo folder or the name given by the upload address. The main photo first') },
   }, async ({ id, photos }) => {
     const { product } = await api('GET', ['products', id], { query: { fields: 'images.id,images.url' } })
     const kept = new Map(product.images.map(({ id, url }) => [url, { id, url }]))
@@ -362,34 +245,6 @@ export function createMedusaServer(settings) {
     try { await api('POST', ['products', id], { body: { images, thumbnail: images[0].url } }) }
     catch (error) { await removeUploads(files); throw error }
     return { id, photos: images.map(({ url }) => url) }
-  })
-
-  tool({
-    name: 'list_collections', roles: OWNER, readOnly: true, description: 'The collections and the categories.',
-  }, async () => {
-    const [{ collections }, { product_categories }] = await Promise.all([
-      api('GET', ['collections'], { query: { fields: 'id,title', limit: 1000 } }),
-      api('GET', ['product-categories'], { query: { fields: 'id,name,parent_category_id', limit: 1000 } }),
-    ])
-    return { collections, categories: product_categories }
-  })
-
-  tool({
-    name: 'set_collections', roles: OWNER, description: 'Put a product in a collection or in categories, which can be new.',
-    input: {
-      id: product_id, collection_id: id('The collection: pcol_…').optional(), new_collection: z.string().regex(/\S/).optional().describe('Title of a collection to create instead'),
-      category_ids: z.array(id('A category: pcat_…')).optional().describe('All its categories: the others are taken away'), new_category: z.string().regex(/\S/).optional().describe('Name of a category to create and add'),
-    },
-  }, async ({ id, collection_id, new_collection, category_ids, new_category }) => {
-    if (collection_id && new_collection) throw new Error('Give collection_id or new_collection, not both: a product has one collection')
-    const { product } = await api('GET', ['products', id], { query: { fields: 'categories.id' } })
-    let categories = category_ids ?? product.categories.map(one => one.id)
-    // First what exists, which Medusa may refuse, so that nothing new is left behind.
-    await api('POST', ['products', id], { body: { collection_id, categories: categories.map(id => ({ id })) } })
-    if (new_collection) collection_id = (await api('POST', ['collections'], { body: { title: new_collection } })).collection.id
-    if (new_category) categories = [...categories, (await api('POST', ['product-categories'], { body: { name: new_category, is_active: true } })).product_category.id]
-    const answer = await api('POST', ['products', id], { query: { fields: 'id,collection.id,collection.title,categories.id,categories.name' }, body: { collection_id, categories: categories.map(id => ({ id })) } })
-    return answer.product
   })
 
   if (settings.PHOTO_DIR) post('/photos', SHOPKEEPER, request => savePhoto(settings.PHOTO_DIR, request, maxPhoto))

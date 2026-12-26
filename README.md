@@ -1,6 +1,8 @@
 # medusa-shop-mcp
 
-Manage a self-hosted [Medusa](https://medusajs.com) v2 shop from a chat: list products from photos, change prices and stock, publish, and handle orders, discounts and delivery prices. It is an [MCP](https://modelcontextprotocol.io) server, tested on Medusa 2.25.2.
+Manage a self-hosted [Medusa](https://medusajs.com) v2 shop from a chat: list products from photos, change prices and stock, publish, and handle orders and discounts. It is an [MCP](https://modelcontextprotocol.io) server, tested on Medusa 2.25.2.
+
+Its purpose is Medusa's own Admin API as chat tools, for any Medusa v2 shop, and nothing more. What belongs to one shop, a carrier or a payment provider goes in [your own file](#your-own-tools-and-rules).
 
 Not on npm yet: run it from a clone.
 
@@ -9,24 +11,21 @@ Not on npm yet: run it from a clone.
 | Tool | What it does | Who |
 |---|---|---|
 | `list_products`, `get_product` | Search and read products, with prices and stock | everyone |
-| `list_orders`, `get_order` | Read orders. Only for the owner, `get_order` also gives the buyer's name, email, phone and delivery address | everyone |
+| `list_orders`, `get_order` | Read orders. For the owner only, `get_order` also gives the buyer's name, email, phone and delivery address, and the payments | everyone |
 | `create_product` | Create a product from photos, always as a draft | shopkeeper, owner |
 | `change_texts` | Change the title, subtitle or description | shopkeeper, owner |
 | `change_price` | Change one price. Other currencies, regional prices, quantity prices and sales stay | shopkeeper, owner |
 | `set_stock` | Set how many are in stock | shopkeeper, owner |
 | `publish_product` | Put a draft on sale, after asking a person (see [below](#some-tools-ask-a-person-if-the-chat-client-does)) | shopkeeper, owner |
 | `take_offline` | Make a product a draft again | shopkeeper, owner |
-| `send_order` | Mark all the items of an order as sent, with an optional tracking number and link | owner |
-| `refund_order` | Refund all or part of what was paid, with a reason | owner |
-| `cancel_order` | Cancel an order that was not sent, and refund what was paid | owner |
-| `list_discounts`, `create_discount`, `stop_discount` | A code or an automatic discount: a percentage or an amount, on everything or on chosen products, with optional dates. A code can have a limit of uses | owner |
-| `list_delivery_prices`, `change_delivery_price` | See the prices of the delivery options, and change a flat one. Other currencies, regional prices and prices with conditions stay | owner |
+| `cancel_order` | Cancel an order that was not sent. Medusa also refunds what was paid | owner |
+| `refund_payment` | Refund all or part of a payment | owner |
+| `list_discounts`, `create_discount`, `stop_discount` | Discounts with a code or automatic, a percentage or an amount, on everything or on some products, with dates and a limit of uses | owner |
+| `list_collections`, `create_collection`, `change_collection_products` | Collections, and the products in them | owner |
+| `list_categories`, `create_category`, `change_category_products` | Categories, and the products in them | owner |
 | `change_photos` | Add, remove and order the photos of a product | owner |
-| `list_collections`, `set_collections` | Put a product in a collection or categories, and create one | owner |
 
-It cannot delete a product, or see the list of customers and the settings. `send_order` is only for a delivery handled by hand, with Medusa's manual provider: when a carrier makes the label, send the order in Medusa's admin. A delivery price calculated by a carrier is shown, but cannot be changed. A photo removed from a product stays in the shop's file storage.
-
-Kits are not supported: when a variant is made of several pieces, set its stock in Medusa.
+It cannot delete a product, or see the list of customers and the settings. Sending orders and delivery prices are left to Medusa's admin: they depend on how each shop ships. A photo removed from a product stays in the shop's file storage. Kits are not supported: when a variant is made of several pieces, set its stock in Medusa.
 
 ## Connect your shop
 
@@ -44,7 +43,7 @@ cp .env.example .env
 
 **2. Make a key.** In Medusa Admin, open **Settings**, then **Secret API Keys**, and create one. This key can do everything in the shop. It stays in this server.
 
-**3. Fill in `.env`.** Set `MEDUSA_URL`, `MEDUSA_API_KEY` and `SHOPKEEPER_TOKEN`. Make the token with `openssl rand -hex 32`. Set `READER_TOKEN` too if someone should only read, and `OWNER_TOKEN` for the person who handles orders, refunds and discounts.
+**3. Fill in `.env`.** Set `MEDUSA_URL`, `MEDUSA_API_KEY` and `SHOPKEEPER_TOKEN`. Make the token with `openssl rand -hex 32`. Set `READER_TOKEN` too if someone should only read, and `OWNER_TOKEN` for the person who handles refunds and discounts.
 
 **4. Start**
 
@@ -90,17 +89,17 @@ It answers `{"photo":"3f0c….jpeg"}`: use that name in `create_product`.
 
 ## Some tools ask a person, if the chat client does
 
-`publish_product` and the owner's `send_order`, `refund_order`, `cancel_order`, `create_discount`, `stop_discount` and `change_delivery_price` carry the mark `anthropic/requiresUserInteraction`. **The question depends on the chat client.** Claude Code reads the mark and asks a person each time. Another client may ignore it and publish or refund without asking, and so can any program that has the shopkeeper's or the owner's token. This server cannot know whether a person was asked.
+`publish_product`, `cancel_order`, `refund_payment`, `create_discount` and `stop_discount` carry the mark `anthropic/requiresUserInteraction`. **The question depends on the chat client.** Claude Code reads the mark and asks a person each time. Another client may ignore it and publish or refund without asking, and so can any program that has the shopkeeper's or the owner's token. This server cannot know whether a person was asked.
 
 If that matters, give that client the reader's token.
 
 **What the question shows for `publish_product`:** the title and the base price in the shop's currency, or the lowest one when the product has several variants. The server refuses if they are not what the shop holds. The question does not show the texts, photos, stock, other currencies, regional prices or sales.
 
-**For the owner's tools:** the order's number, with the amount for a refund or a cancellation; the discount; the old and the new delivery price. The server refuses a number, code, title or price that is not what the shop holds. Amounts are in the order's currency, or the shop's for a discount or a delivery price.
+**For the owner's tools,** it shows the fields sent to Medusa, such as the ID of a payment and the amount. The assistant is told to say first, in plain words, which order or discount it is. This server does not check what it says.
 
-**When the answer to a refund or a cancellation is lost,** the server does not send it again. It says to read the order first.
+**When the answer to a change is lost or cannot be read,** a refund for example, the server does not send it again. It says that it may have been done.
 
-**What asks no question:** `change_texts`, `change_price`, `set_stock`, `take_offline`, `change_photos` and `set_collections` also work on a product that is already on sale, and the shop's customers see the change at once.
+**What asks no question:** `change_texts`, `change_price`, `set_stock`, `take_offline`, `change_photos` and the changes to collections and categories also work on a product that is already on sale, and the shop's customers see the change at once.
 
 ## Settings
 
@@ -138,7 +137,7 @@ JPEG, PNG and WebP, recognised by their content. Each one is turned upright and 
 
 ## Development
 
-`src/general.mjs` makes tools from any OpenAPI file and knows nothing about Medusa. `src/medusa.mjs` holds the list of operations and the written tools.
+`src/general.mjs` makes tools from any OpenAPI file and knows nothing about Medusa. `src/medusa.mjs` holds the list of operations and the written tools. [AGENTS.md](AGENTS.md) says what belongs here.
 
 The tests run on a real, empty Medusa and need an empty Postgres database:
 
@@ -154,4 +153,4 @@ docker stop test-shop
 
 ## Licence
 
-MIT. `src/medusa-openapi.json` is an excerpt of Medusa's own API file, also MIT: see [its notice](src/medusa-openapi.LICENSE.txt).
+MIT. `src/medusa-openapi.json` is an excerpt of Medusa's own API file, with the few fields that file forgets, also MIT: see [its notice](src/medusa-openapi.LICENSE.txt).

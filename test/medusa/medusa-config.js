@@ -10,8 +10,5 @@ module.exports = defineConfig({
   modules: [{
     resolve: '@medusajs/medusa/file',
     options: { providers: [{ resolve: '@medusajs/medusa/file-local', id: 'local', options: { backend_url: `http://localhost:${process.env.PORT}/static` } }] },
-  }, {
-    resolve: '@medusajs/medusa/fulfillment',
-    options: { providers: [{ resolve: '@medusajs/medusa/fulfillment-manual', id: 'manual' }, { resolve: require.resolve('./carrier.js'), id: 'made-up' }] },
   }],
 })

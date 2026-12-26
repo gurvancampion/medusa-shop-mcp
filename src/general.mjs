@@ -9,7 +9,7 @@ import { createOpenAPIServer } from '@prefecthq/fastmcp-ts/server'
 import { z } from 'zod'
 
 const ASK_A_PERSON = { 'anthropic/requiresUserInteraction': true }
-const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/ // no slash, dot, percent or space: nothing that changes an address
+export const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/ // no slash, dot, percent or space: nothing that changes an address
 
 /** An ID as a tool's field. */
 export const id = description => z.string().regex(ID, 'not a valid ID').describe(description)
@@ -21,8 +21,8 @@ export function segment(value) {
 }
 
 /**
- * - `operations`: operationId (or "GET /path") → { name, description, roles, only, limits, query, queryOf, ask }.
- *   `only` lists the fields a caller may send, `limits` adds JSON Schema to some of them,
+ * - `operations`: operationId (or "GET /path") → { name, description, roles, only, required, limits, query, queryOf, ask }.
+ *   `only` lists the fields a caller may send, `required` those the API does not ask for but we do, `limits` adds JSON Schema to some of them,
  *   `query` is always sent and cannot be changed. `queryOf` gives a role another one.
  * - `tokens`: role → token, for HTTP. `role`: the one role of stdio.
  */
@@ -71,8 +71,8 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
     client: { baseUrl, headers, fetch: send },
     routeMapFn: route => operationOf(route) ? 'tool' : 'exclude',
     componentFn: (route, component) => {
-      const { name, description, roles, only, limits, query, queryOf, ask } = operationOf(route)
-      const schema = component.inputSchema = onlyFields(component.inputSchema, only, limits, route)
+      const { name, description, roles, only, required, limits, query, queryOf, ask } = operationOf(route)
+      const schema = component.inputSchema = onlyFields(component.inputSchema, only, required, limits, route)
       const readOnly = route.method.toUpperCase() === 'GET'
       Object.assign(component, { name, description, annotations: hints(readOnly) })
       register(name, { roles, ask, input: z.fromJSONSchema(schema), query, queryOf })
@@ -81,10 +81,19 @@ export function createServer({ name, version, instructions, spec, baseUrl, heade
   // FastMCP only logs an error thrown above, so look at what was really made.
   for (const [key, { name }] of Object.entries(operations)) if (!tools.has(name)) throw new Error(`No tool could be made from ${key}: see the log`)
 
-  function send(url, init) {
+  async function send(url, init) {
     const address = new URL(url)
     for (const [key, value] of Object.entries(running.getStore())) address.searchParams.set(key, value)
-    return fetch(address, init)
+    let problem
+    try {
+      const response = await fetch(address, init)
+      if (response.ok) await response.clone().json()
+      if (response.status < 500) return response
+      problem = `${response.status} ${await response.text()}`
+    }
+    catch (error) { problem = error.message }
+    // Not a refusal: a change may have been done. It is never sent again from here.
+    throw new Error(`No clear answer from the API: ${problem}.${init.method === 'GET' ? '' : ' This may have been done: read what it changes before you try again.'}`)
   }
 
   /** A written tool. `input` is an object of Zod fields; any other field is refused. */
@@ -174,7 +183,7 @@ export class HttpError extends Error {
 const hints = readOnly => ({ readOnlyHint: readOnly, destructiveHint: !readOnly, openWorldHint: false })
 
 /** Keeps the listed fields and the IDs of the address, and refuses all others, at every depth. */
-function onlyFields({ properties, required = [], $defs = {}, ...schema }, only, limits = {}, route) {
+function onlyFields({ properties, required = [], $defs = {}, ...schema }, only, more = [], limits = {}, route) {
   const kept = {}
   for (const field of only) {
     if (!properties[field]) throw new Error(`"${field}" is not a field of ${route.method} ${route.path}`)
@@ -195,8 +204,9 @@ function onlyFields({ properties, required = [], $defs = {}, ...schema }, only, 
     }
     const closed = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, close(value, !isFields && key === 'properties')]))
     if (!isFields && node.properties) Object.assign(closed, { type: node.type ?? 'object', additionalProperties: false }) // Zod ignores the fields without a type
+    if (!isFields && node.properties) delete closed.required // left to the API: its file may ask for fields that can be empty
     return closed
   }
-  const result = close({ ...schema, type: 'object', properties: kept, required: required.filter(field => field in kept) })
-  return { ...result, ...(Object.keys(used).length && { $defs: used }) }
+  const result = close({ ...schema, type: 'object', properties: kept })
+  return { ...result, required: [...new Set([...required, ...more])].filter(field => field in kept), ...(Object.keys(used).length && { $defs: used }) }
 }
