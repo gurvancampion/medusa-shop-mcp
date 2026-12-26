@@ -53,6 +53,11 @@ export const operations = {
   PostProductCategoriesIdProducts: { name: 'change_category_products', roles: OWNER, description: 'Put products in a category, or take them out.', ...PRODUCTS, query: { fields: 'id,name' } },
 }
 
+/** A redirected POST becomes a GET, and a change would look done: a redirect is an error. */
+const request = (url, init) => fetch(url, { ...init, redirect: 'error' }).catch(error => {
+  throw error.cause?.message === 'unexpected redirect' ? new Error('Medusa redirects this request: check MEDUSA_URL') : error
+})
+
 export function createMedusaServer(settings) {
   const headers = { authorization: `Basic ${Buffer.from(`${settings.MEDUSA_API_KEY}:`).toString('base64')}` }
   const maxPhoto = settings.MAX_PHOTO_MB * 1024 * 1024
@@ -62,7 +67,7 @@ export function createMedusaServer(settings) {
     instructions: 'Tools for a Medusa shop. Prices are in major units: 279.5 means 279.50. A new product is a draft until it is published.',
     spec: JSON.parse(readFileSync(new URL('./medusa-openapi.json', import.meta.url))),
     baseUrl: settings.MEDUSA_URL,
-    fetch: (url, init) => fetch(String(url).replace(/([?&])status=/g, '$1status[]='), init), // Medusa refuses a list of one without the brackets
+    fetch: (url, init) => request(String(url).replace(/([?&])status=/g, '$1status[]='), init), // Medusa refuses a list of one without the brackets
     roles: EVERYONE,
     tokens: Object.fromEntries(Object.entries({ reader: settings.READER_TOKEN, shopkeeper: settings.SHOPKEEPER_TOKEN, owner: settings.OWNER_TOKEN }).filter(([, token]) => token)),
     role: settings.MCP_ROLE,
@@ -74,7 +79,7 @@ export function createMedusaServer(settings) {
   /** Calls Medusa's Admin API. `path` is a list, so that no part of the address can change the others. */
   async function api(method, path, { query = {}, body } = {}) {
     const isForm = body instanceof FormData
-    const response = await fetch(`${settings.MEDUSA_URL}/admin/${path.map(segment).join('/')}?${new URLSearchParams(query)}`, {
+    const response = await request(`${settings.MEDUSA_URL}/admin/${path.map(segment).join('/')}?${new URLSearchParams(query)}`, {
       method,
       headers: { ...headers, ...(body && !isForm && { 'content-type': 'application/json' }) },
       body: isForm ? body : body && JSON.stringify(body),

@@ -396,6 +396,23 @@ test('a change whose answer is lost, cut or not JSON is sent once, and is not a 
   madeUp.close()
 })
 
+test('a redirect is an error, not a success', async () => {
+  const sent = []
+  const madeUp = createServer((incoming, outgoing) => {
+    sent.push(incoming.method)
+    if (incoming.url.startsWith('/moved')) outgoing.end('{}')
+    else outgoing.writeHead(302, { location: '/moved' }).end()
+  }).listen(0, '127.0.0.1')
+  await once(madeUp, 'listening')
+  const moved = await startServer({ ...settings, MEDUSA_URL: `http://127.0.0.1:${madeUp.address().port}` })
+  const client = await moved.client('owner')
+  for (const [name, args] of [['refund_payment', { id: 'pay_1', amount: 5 }], ['take_offline', { id: 'prod_1' }]]) assert.match((await client.use(name, args)).error, /check MEDUSA_URL/, name)
+  assert.deepEqual(sent, ['POST', 'POST'])
+  await client.close()
+  await moved.stop()
+  madeUp.close()
+})
+
 const discount = (code, application_method, more) => ({ code, type: 'standard', status: 'active', is_tax_inclusive: true, application_method, ...more })
 
 test('discounts: created, listed and stopped', async () => {
