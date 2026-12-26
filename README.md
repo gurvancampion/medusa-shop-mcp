@@ -137,7 +137,7 @@ JPEG, PNG and WebP, recognised by their content. Each one is turned upright and 
 
 ## Development
 
-`src/general.mjs` makes tools from any OpenAPI file and knows nothing about Medusa. `src/medusa.mjs` holds the list of operations and the written tools. [AGENTS.md](AGENTS.md) says what belongs here.
+`src/general.mjs` makes tools from any OpenAPI file and knows nothing about Medusa. `src/medusa.mjs` holds the list of operations and the written tools. [The first decision](docs/adr/0001-medusa-admin-api-as-chat-tools.md) says what belongs here, and why.
 
 The tests run on a real, empty Medusa and need an empty Postgres database:
 

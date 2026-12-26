@@ -1,14 +1,23 @@
-# For whoever changes this package
+# medusa-shop-mcp
 
-**Purpose:** Medusa's core Admin API as chat tools, for any Medusa v2 shop.
+Medusa's core Admin API as chat tools, for any Medusa v2 shop, generated from Medusa's OpenAPI file first. One shop's rules, a carrier, a payment provider or a plugin do not belong here: see [the decision](docs/adr/0001-medusa-admin-api-as-chat-tools.md). When a change does not fit, say so instead of making it.
 
-- **Generated first.** A tool is a line in `operations` (`src/medusa.mjs`), made from Medusa's OpenAPI file. After a change there, run `node scripts/openapi.mjs 2.25.2`.
-- **Written by hand** only when Medusa needs several requests for one action. One line above the tool says why.
-- **No check of our own** for what Medusa refuses by itself. No new dependency.
-- **Money moves once.** A call whose answer is lost or cannot be read is never sent again by itself, nor called a success.
+This repository is public: nothing about any particular shop in the code, tests or texts.
 
-**Not here:** one shop's rules, a carrier, a payment provider, a plugin, or logic Medusa does not have. They go in the shop's own `EXTENSION` file. This repository is public: nothing about any particular shop in the code, tests or texts.
+## Tests
 
-**Later, perhaps:** a tool that goes further may enter as experimental: off by default, switched on by a setting, and marked as such in the README.
+They run on a real, empty Medusa and need an empty Postgres database: see [Development](README.md#development) for the commands. Never run them against a live shop.
 
-When a change does not fit, say so instead of making it.
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in this repository's GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels, each named after its role. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `docs/adr/`, and a `GLOSSARY.md` once a term needs it. See `docs/agents/domain.md`.
