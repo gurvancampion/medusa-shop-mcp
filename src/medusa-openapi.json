@@ -537,6 +537,68 @@
     }
    }
   },
+  "/admin/products/{id}/variants/{variant_id}": {
+   "post": {
+    "operationId": "PostProductsIdVariantsVariant_id",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "description": "The product's ID.",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "variant_id",
+      "in": "path",
+      "description": "The product's variant id.",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [],
+        "properties": {
+         "weight": {
+          "type": "number",
+          "title": "weight",
+          "description": "The product variant's weight."
+         },
+         "length": {
+          "type": "number",
+          "title": "length",
+          "description": "The product variant's length."
+         },
+         "height": {
+          "type": "number",
+          "title": "height",
+          "description": "The product variant's height."
+         },
+         "width": {
+          "type": "number",
+          "title": "width",
+          "description": "The product variant's width."
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
   "/admin/promotions": {
    "get": {
     "operationId": "GetPromotions",

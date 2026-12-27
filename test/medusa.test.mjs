@@ -11,7 +11,7 @@ import { said, startServer, startStdio, stopAll, TOKENS } from './server.mjs'
 import { startShop } from './shop.mjs'
 
 const MADE_UP_BUYER = { email: 'made-up.buyer@example.com', address: { first_name: 'Madeup', last_name: 'Buyername', address_1: '1 Invented Street', city: 'Inventedtown', postal_code: '00000', country_code: 'fr', phone: '+33000000000' } }
-const SHOPKEEPER_TOOLS = ['change_price', 'change_texts', 'create_product', 'publish_product', 'set_stock', 'take_offline']
+const SHOPKEEPER_TOOLS = ['change_measures', 'change_price', 'change_texts', 'create_product', 'publish_product', 'set_stock', 'take_offline']
 const OWNER_TOOLS = ['cancel_order', 'change_category_products', 'change_collection_products', 'change_photos', 'create_category', 'create_collection', 'create_discount', 'list_categories', 'list_collections', 'list_discounts', 'refund_payment', 'stop_discount']
 const READER_TOOLS = ['get_order', 'get_product', 'list_orders', 'list_products']
 
@@ -143,7 +143,7 @@ test('a role neither sees nor can call the tools of another role', async () => {
   assert.deepEqual(await names(shopkeeper), [...READER_TOOLS, ...SHOPKEEPER_TOOLS].sort())
   assert.deepEqual(await names(owner), [...READER_TOOLS, ...SHOPKEEPER_TOOLS, ...OWNER_TOOLS].sort())
   for (const name of OWNER_TOOLS) for (const client of [reader, shopkeeper]) assert.match((await client.use(name)).error, /Unknown tool/, name)
-  const args = { create_product: newPiece('By the reader'), change_price: { id: piece.id, price: 1 }, set_stock: { id: piece.id, quantity: 9 }, publish_product: { id: piece.id, title: 'Made-up hat', price: 120 }, change_texts: { id: piece.id, title: 'x' }, take_offline: { id: piece.id } }
+  const args = { create_product: newPiece('By the reader'), change_price: { id: piece.id, price: 1 }, set_stock: { id: piece.id, quantity: 9 }, publish_product: { id: piece.id, title: 'Made-up hat', price: 120 }, change_texts: { id: piece.id, title: 'x' }, take_offline: { id: piece.id }, change_measures: { id: piece.id, variant_id: 'variant_1', weight: 1 } }
   for (const name of SHOPKEEPER_TOOLS) assert.match((await reader.use(name, args[name])).error, /Unknown tool/)
   assert.equal((await server.upload(await phonePhoto(), TOKENS.reader)).status, 404)
   assert.equal((await reader.use('get_product', { id: piece.id })).product.title, 'Made-up hat')
@@ -152,7 +152,7 @@ test('a role neither sees nor can call the tools of another role', async () => {
 test('an ID that could change the address is refused', async () => {
   const bad = ['../orders', '..', '.', 'a/b', 'a%2F..%2Fusers', 'x?fields=*customer', 'x#y', 'a b', '', 'prod_1\n', ['prod_1'], 5, null, { a: 1 }]
   for (const id of bad) {
-    const calls = { get_product: { id }, get_order: { id }, change_texts: { id, title: 'x' }, take_offline: { id }, change_price: { id, price: 1 }, set_stock: { id: piece.id, variant_id: id, quantity: 1 }, publish_product: { id, title: 'x', price: 1 } }
+    const calls = { get_product: { id }, get_order: { id }, change_texts: { id, title: 'x' }, take_offline: { id }, change_price: { id, price: 1 }, set_stock: { id: piece.id, variant_id: id, quantity: 1 }, publish_product: { id, title: 'x', price: 1 }, change_measures: { id, variant_id: 'variant_1', weight: 1 } }
     for (const [name, args] of Object.entries(calls)) assert.match((await shopkeeper.use(name, args)).error, /valid ID|match pattern|expected string/, `${name} ${JSON.stringify(id)}`)
   }
 })
@@ -221,6 +221,55 @@ test('one price changes; a regional price, a quantity price, a dollar price and 
   await client.close()
   await dollars.stop()
   await shop.admin('POST', `stores/${store.id}`, { supported_currencies: [{ currency_code: 'eur', is_default: true }] })
+})
+
+const measures = ({ weight, length, width, height }) => ({ weight, length, width, height })
+const NO_MEASURES = { weight: null, length: null, width: null, height: null }
+
+test('a new product takes a weight and a size, all or some, and get_product shows them', async () => {
+  const seen = async ({ id }) => measures((await reader.use('get_product', { id })).product.variants[0])
+  const all = { weight: 350, length: 30.5, width: 20, height: 0.8 }
+  const made = await shopkeeper.use('create_product', newPiece('Made-up parcel', all))
+  assert.deepEqual(measures(made), all)
+  assert.deepEqual(await seen(made), all)
+  assert.deepEqual(await seen(await shopkeeper.use('create_product', newPiece('Made-up letter', { weight: 0.02 }))), { ...NO_MEASURES, weight: 0.02 })
+  assert.deepEqual(await seen(piece), NO_MEASURES)
+  for (const wrong of [{ weight: 0 }, { height: -1 }, { width: '20' }]) assert.match((await shopkeeper.use('create_product', newPiece('Refused', wrong))).error, /weight|height|width/)
+})
+
+test('the weight and size of one variant change, and nothing else', async () => {
+  const { regions: [region] } = await shop.admin('GET', 'regions')
+  const { stock_locations: [{ id: location_id }] } = await shop.admin('GET', 'stock-locations')
+  const { product: { id } } = await shop.admin('POST', 'products', { title: 'Made-up box', options: [{ title: 'Size', values: ['S', 'M'] }], variants: ['S', 'M'].map(size => ({
+    title: size, sku: `BOX-${size}`, options: { Size: size }, manage_inventory: true, metadata: { made: 'up' },
+    prices: [{ currency_code: 'eur', amount: 30 }, { currency_code: 'usd', amount: 35 }, { currency_code: 'eur', amount: 28, rules: { region_id: region.id } }, { currency_code: 'eur', amount: 25, min_quantity: 10 }],
+  })) })
+  const picture = async () => { // all that Medusa says of the variants, but the dates of change
+    const { product } = await shop.admin('GET', `products/${id}?fields=title,status,*variants,*variants.options,*variants.prices,variants.prices.price_rules.attribute,variants.prices.price_rules.value,*variants.inventory_items,*variants.inventory_items.inventory.location_levels`)
+    const sorted = value => Array.isArray(value) ? value.map(sorted).sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)
+      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'updated_at').sort(([a], [b]) => a < b ? -1 : 1).map(([key, one]) => [key, sorted(one)])) : value
+    product.variants = Object.fromEntries(product.variants.map(variant => [variant.title, variant]))
+    return sorted(product)
+  }
+  for (const { inventory_items: [{ inventory_item_id }] } of Object.values((await picture()).variants)) await shop.admin('POST', `inventory-items/${inventory_item_id}/location-levels`, { location_id, stocked_quantity: 4 })
+  const expected = await picture()
+  const { M } = expected.variants
+  assert.deepEqual([M.prices.length, M.options.length, M.inventory_items[0].inventory.location_levels[0].stocked_quantity], [4, 1, 4])
+
+  for (const change of [{ weight: 500, length: 30, width: 20, height: 10 }, { weight: 450.5 }]) { // the second leaves the size
+    const { product } = await shopkeeper.use('change_measures', { id, variant_id: M.id, ...change })
+    Object.assign(M, change)
+    assert.deepEqual(measures(product.variants.find(one => one.id === M.id)), measures(M))
+    assert.deepEqual(await picture(), expected)
+  }
+  assert.deepEqual((await reader.use('get_product', { id })).product.variants.map(one => [one.title, measures(one)]).sort(), [['M', { weight: 450.5, length: 30, width: 20, height: 10 }], ['S', NO_MEASURES]])
+
+  for (const wrong of [{ weight: 0 }, { length: -1 }, { width: '20' }, { height: 1, prices: [] }, { weight: 1, title: 'x' }, { weight: 1, fields: '*' }]) assert.match((await shopkeeper.use('change_measures', { id, variant_id: M.id, ...wrong })).error, /weight|length|width|Unrecognized key/, JSON.stringify(wrong))
+  for (const variant_id of [undefined, '', '../x', 'a/b']) assert.match((await shopkeeper.use('change_measures', { id, variant_id, weight: 1 })).error, /variant_id/)
+  // Medusa does not refuse a variant of another product: it changes nothing, and its answer shows it.
+  const { product: other } = await shopkeeper.use('change_measures', { id: piece.id, variant_id: M.id, weight: 1 })
+  assert.deepEqual(other.variants.map(measures), [NO_MEASURES])
+  assert.deepEqual(await picture(), expected)
 })
 
 test('several channels, profiles or locations: the server asks for the setting', async () => {

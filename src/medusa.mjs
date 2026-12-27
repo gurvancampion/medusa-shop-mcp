@@ -11,6 +11,8 @@ const OWNER = ['owner']
 
 const PRICES = 'variants.id,variants.title,variants.prices.id,variants.prices.amount,variants.prices.currency_code,variants.prices.min_quantity,variants.prices.max_quantity,variants.prices.price_rules.attribute,variants.prices.price_rules.value'
 const STOCK = 'variants.id,variants.title,variants.inventory_items.inventory.id,variants.inventory_items.inventory.location_levels.location_id,variants.inventory_items.inventory.location_levels.stocked_quantity,variants.inventory_items.inventory.location_levels.reserved_quantity'
+const MEASURES = 'variants.id,variants.title,variants.weight,variants.length,variants.width,variants.height'
+const MEASURE = { exclusiveMinimum: 0, description: 'In the shop\'s own unit. Medusa defines none: the carrier\'s plugin decides. If you do not know the unit, ask' }
 const IDS = { items: { type: 'string', pattern: ID.source } }
 const TEXTS = 'id,title,subtitle,description,status'
 const PAGE = { limit: { type: 'integer', minimum: 0 }, offset: { type: 'integer', minimum: 0 } }
@@ -24,8 +26,9 @@ const PRODUCTS = { only: ['add', 'remove'], limits: { add: IDS, remove: IDS } }
 // `missing`: fields that Medusa takes and its OpenAPI file forgets. scripts/openapi.mjs adds them to our excerpt.
 export const operations = {
   GetProducts: { name: 'list_products', roles: EVERYONE, description: 'Search products by text or status.', only: ['q', 'status', 'limit', 'offset'], limits: PAGE, query: { fields: 'id,title,status,thumbnail' } },
-  GetProductsId: { name: 'get_product', roles: EVERYONE, description: 'One product: texts, photos, variants, prices and stock.', only: [], query: { fields: `${TEXTS},thumbnail,images.url,${PRICES},${STOCK}` } },
+  GetProductsId: { name: 'get_product', roles: EVERYONE, description: 'One product: texts, photos, variants, prices, stock, weight and size. Weight and size are in the shop\'s own units, which the carrier\'s plugin decides.', only: [], query: { fields: `${TEXTS},thumbnail,images.url,${PRICES},${STOCK},${MEASURES}` } },
   PostProductsId: { name: 'change_texts', roles: SHOPKEEPER, description: 'Change the title, subtitle or description of a product.', only: ['title', 'subtitle', 'description'], limits: { title: { pattern: '\\S' } }, query: { fields: TEXTS } },
+  PostProductsIdVariantsVariant_id: { name: 'change_measures', roles: SHOPKEEPER, description: 'Set or correct the weight, length, width and height of a variant, for the parcel: get_product gives its ID. What is not sent stays. Check the answer: when the variant is not one of this product, Medusa changes nothing and does not say so.', only: ['weight', 'length', 'width', 'height'], limits: { weight: MEASURE, length: MEASURE, width: MEASURE, height: MEASURE }, query: { fields: `id,title,${MEASURES}` } },
   GetOrders: { name: 'list_orders', roles: EVERYONE, description: 'The latest orders, without the buyers\' details.', only: ['limit', 'offset'], limits: PAGE, query: { fields: ORDER, order: '-created_at' } },
   GetOrdersId: { name: 'get_order', roles: EVERYONE, description: 'One order and its items. Only the owner also gets the buyer\'s details and the payments.', only: [], query: { fields: ORDER_ITEMS }, queryOf: { owner: { fields: `${ORDER_ITEMS},${BUYER},${PAYMENTS}` } } },
   PostOrdersIdCancel: { name: 'cancel_order', roles: OWNER, ask: true, description: 'Cancel an order that was not sent. Medusa also refunds what was paid. Before you call, say in plain words which order it is (its number and what was bought) and how much goes back to the buyer.', only: [], query: { fields: ORDER } },
@@ -142,6 +145,7 @@ export function createMedusaServer(settings) {
   const product_id = id('The product: prod_…')
   const variant_id = id('The variant: variant_…. Only needed when the product has several').optional()
   const price = z.number().positive().describe('In major units: 279.5 means 279.50')
+  const measure = z.number().positive().describe(MEASURE.description).optional()
   const quantity = z.number().int().min(0)
 
   // Several requests: the photos are uploaded first, and the stock is set last.
@@ -150,9 +154,10 @@ export function createMedusaServer(settings) {
     description: 'Create a product from photos, with one price and its stock. It is always a draft: nothing is published.',
     input: {
       title: z.string().regex(/\S/), subtitle: z.string().optional(), description: z.string().optional(), price, quantity: quantity.default(1),
+      weight: measure, length: measure, width: measure, height: measure,
       photos: z.array(z.string().min(1)).min(1).max(12).describe('File names in the photo folder, or names given by the upload address. The main photo first'),
     },
-  }, async ({ title, subtitle, description, price, quantity, photos }) => {
+  }, async ({ title, subtitle, description, price, quantity, weight, length, width, height, photos }) => {
     const [code, location_id, channel, shipping_profile_id] = await Promise.all([currency(), stockLocation(), salesChannel(), shippingProfile()])
     const files = await upload(photos)
     let product
@@ -162,7 +167,7 @@ export function createMedusaServer(settings) {
         body: {
           title, subtitle, description, status: 'draft', images: files.map(({ url }) => ({ url })), thumbnail: files[0].url,
           sales_channels: [{ id: channel }], shipping_profile_id, options: [{ title: 'Default', values: ['Default'] }],
-          variants: [{ title: 'Default', options: { Default: 'Default' }, manage_inventory: true, prices: [{ currency_code: code, amount: price }] }],
+          variants: [{ title: 'Default', options: { Default: 'Default' }, manage_inventory: true, prices: [{ currency_code: code, amount: price }], weight, length, width, height }],
         },
       }))
       await api('POST', ['inventory-items', product.variants[0].inventory_items[0].inventory_item_id, 'location-levels'], { body: { location_id, stocked_quantity: quantity } })
@@ -172,7 +177,7 @@ export function createMedusaServer(settings) {
       await removeUploads(files)
       throw error
     }
-    return { id: product.id, title, status: 'draft', price, currency: code, quantity, photos: files.length }
+    return { id: product.id, title, status: 'draft', price, currency: code, quantity, weight, length, width, height, photos: files.length }
   })
 
   // Several requests: Medusa deletes the prices that are not sent back, so they are read first.
