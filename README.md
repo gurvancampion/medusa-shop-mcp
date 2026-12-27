@@ -28,6 +28,8 @@ Not on npm yet: run it from a clone.
 
 It cannot delete a product, or see the list of customers and the settings. Sending orders and delivery prices are left to Medusa's admin: they depend on how each shop ships. A photo removed from a product stays in the shop's file storage. Kits are not supported: when a variant is made of several pieces, set its stock in Medusa.
 
+Each generated tool takes only some of the fields that Medusa takes. To add one, add its name to `only` in the list of operations in `src/medusa.mjs`, then run `node scripts/openapi.mjs 2.25.2` after `pnpm install`. Its type and description come from Medusa's OpenAPI file.
+
 ## Connect your shop
 
 You need Node 22.22 or later, [pnpm](https://pnpm.io/installation), and a Medusa v2 shop with at least one stock location.
