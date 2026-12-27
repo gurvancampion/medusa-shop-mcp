@@ -10,12 +10,13 @@ Not on npm yet: run it from a clone.
 
 | Tool | What it does | Who |
 |---|---|---|
-| `list_products`, `get_product` | Search and read products, with prices and stock | everyone |
+| `list_products`, `get_product` | Search and read products. `get_product` also gives the prices, stock, weight and size | everyone |
 | `list_orders`, `get_order` | Read orders. For the owner only, `get_order` also gives the buyer's name, email, phone and delivery address, and the payments | everyone |
-| `create_product` | Create a product from photos, always as a draft | shopkeeper, owner |
+| `create_product` | Create a product from photos, always as a draft. Its weight, length, width and height are optional | shopkeeper, owner |
 | `change_texts` | Change the title, subtitle or description | shopkeeper, owner |
 | `change_price` | Change one price. Other currencies, regional prices, quantity prices and sales stay | shopkeeper, owner |
 | `set_stock` | Set how many are in stock | shopkeeper, owner |
+| `change_measures` | Set or correct the weight, length, width and height of a variant, for the parcel (see [below](#weight-and-size)) | shopkeeper, owner |
 | `publish_product` | Put a draft on sale, after asking a person (see [below](#some-tools-ask-a-person-if-the-chat-client-does)) | shopkeeper, owner |
 | `take_offline` | Make a product a draft again | shopkeeper, owner |
 | `cancel_order` | Cancel an order that was not sent. Medusa also refunds what was paid | owner |
@@ -26,6 +27,8 @@ Not on npm yet: run it from a clone.
 | `change_photos` | Add, remove and order the photos of a product | owner |
 
 It cannot delete a product, or see the list of customers and the settings. Sending orders and delivery prices are left to Medusa's admin: they depend on how each shop ships. A photo removed from a product stays in the shop's file storage. Kits are not supported: when a variant is made of several pieces, set its stock in Medusa.
+
+Each generated tool takes only some of the fields that Medusa takes. To add one, add its name to `only` in the list of operations in `src/medusa.mjs`, then run `node scripts/openapi.mjs 2.25.2` after `pnpm install`. Its type and description come from Medusa's OpenAPI file.
 
 ## Connect your shop
 
@@ -99,7 +102,11 @@ If that matters, give that client the reader's token.
 
 **When the answer to a change is lost or cannot be read,** a refund for example, the server does not send it again. It says that it may have been done.
 
-**What asks no question:** `change_texts`, `change_price`, `set_stock`, `take_offline`, `change_photos` and the changes to collections and categories also work on a product that is already on sale, and the shop's customers see the change at once.
+**What asks no question:** `change_texts`, `change_price`, `set_stock`, `change_measures`, `take_offline`, `change_photos` and the changes to collections and categories also work on a product that is already on sale, and the shop's customers see the change at once.
+
+## Weight and size
+
+Medusa stores a weight, length, width and height for each variant as plain numbers, and defines no unit. They are in your shop's own units, and your carrier's plugin decides which. This server converts nothing: tell the assistant your units.
 
 ## Settings
 
